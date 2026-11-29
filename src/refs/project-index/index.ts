@@ -18,6 +18,7 @@ import {
   resolvePythonModule,
   resolveRelativeModule,
   resolveSiblingType,
+  resolveWorkspaceImport,
 } from './resolvers.js';
 
 export interface ProjectFile {
@@ -127,6 +128,10 @@ export class ProjectIndex {
         return target === undefined ? reference : withPath(reference, target, root);
       }
       if (language === 'typescript' || language === 'tsx' || language === 'javascript') {
+        const workspaceTarget = resolveWorkspaceImport(source, language, root);
+        if (workspaceTarget !== undefined) {
+          return withPath(reference, workspaceTarget, root);
+        }
         return { ...reference, external: true };
       }
       if (EXTERNAL_PREFIXES.some((prefix) => source.startsWith(prefix))) {

@@ -78,7 +78,15 @@ export function collectTypescriptReferences(ast: Ast, context: ExtractContext): 
     }
     const clause = ast.child(node, 'export_clause');
     if (clause === undefined) {
-      set.add({ kind: 'import', name: lastSegment(source), source, line: ast.lineOf(node) });
+      const namespace = ast.child(node, 'namespace_export');
+      const alias = namespace === undefined ? undefined : ast.text(ast.field(namespace, 'name')).trim();
+      set.add({
+        kind: 'import',
+        name: '*',
+        source,
+        ...(alias === undefined || alias.length === 0 ? {} : { alias }),
+        line: ast.lineOf(node),
+      });
       return;
     }
     for (const spec of ast.kids(clause)) {

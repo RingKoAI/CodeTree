@@ -430,3 +430,387 @@ export function resolvePythonModule(root: string, module: string): string | unde
   }
   return undefined;
 }
+
+interface WorkspaceLayout {
+  /** Package name -> package directory. */
+  readonly packages: ReadonlyMap<string, string>;
+  /** tsconfig `paths` aliases, longest pattern first. */
+  readonly aliases: ReadonlyArray<{ pattern: string; targets: readonly string[] }>;
+  readonly baseUrl: string;
+}
+
+const WORKSPACE_LAYOUTS = new Map<string, WorkspaceLayout>();
+
+/**
+ * Resolve a monorepo package import or a tsconfig path alias.
+ *
+ * A workspace package such as `@ringko-ai/config` resolves through the package
+ * directory and its `exports`/`main` entry, not through `node_modules`. This is
+ * the difference between an `(external)` row and a usable cross-package edge in
+ * a pnpm workspace.
+ */
+export function resolveWorkspaceImport(
+  source: string,
+  language: LanguageId,
+  root: string,
+): string | undefined {
+  if (source.startsWith('.') || source.startsWith('/') || source.startsWith('#')) {
+    return undefined;
+  }
+  const layout = workspaceLayout(root);
+  const packageName = packageNameOf(source);
+  if (packageName !== undefined) {
+    const packageDirectory = layout.packages.get(packageName);
+    if (packageDirectory !== undefined) {
+      const subpath = source === packageName ? '' : source.slice(packageName.length + 1);
+      const target = resolvePackageTarget(packageDirectory, subpath, language, root);
+      if (target !== undefined) {
+        return target;
+      }
+    }
+  }
+  return resolvePathAlias(source, layout, language, root);
+}
+
+function packageNameOf(source: string): string | undefined {
+  const segments = source.split('/');
+  if (segments[0]?.startsWith('@') === true) {
+    if (segments.length < 2 || segments[1]?.length === 0) {
+      return undefined;
+    }
+    return `${segments[0]}/${segments[1]}`;
+  }
+  return segments[0]?.length === 0 ? undefined : segments[0];
+}
+
+function workspaceLayout(root: string): WorkspaceLayout {
+  const cached = WORKSPACE_LAYOUTS.get(root);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const packages = new Map<string, string>();
+  const rootPackage = readJson(path.join(root, 'package.json'));
+  const rootName = stringField(rootPackage, 'name');
+  if (rootName !== undefined) {
+    packages.set(rootName, root);
+  }
+  const patterns = workspacePatterns(root, rootPackage);
+  for (const pattern of patterns) {
+    const negative = pattern.startsWith('!');
+    const body = negative ? pattern.slice(1) : pattern;
+    const matches = expandWorkspacePattern(root, body);
+    for (const directory of matches) {
+      const manifest = readJson(path.join(directory, 'package.json'));
+      const name = stringField(manifest, 'name');
+      if (name === undefined) {
+        continue;
+      }
+      if (negative) {
+        if (packages.get(name) === directory) {
+          packages.delete(name);
+        }
+      } else {
+        packages.set(name, directory);
+      }
+    }
+  }
+  if (packages.size <= (rootName === undefined ? 0 : 1)) {
+    // A workspace without a manifest is common in small fixtures; accept the
+    // usual package roots without scanning the whole tree.
+    for (const base of ['packages', 'apps', 'libs']) {
+      const directory = path.join(root, base);
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory() || entry.name.startsWith('.')) {
+          continue;
+        }
+        const packageDirectory = path.join(directory, entry.name);
+        const manifest = readJson(path.join(packageDirectory, 'package.json'));
+        const name = stringField(manifest, 'name');
+        if (name !== undefined) {
+          packages.set(name, packageDirectory);
+        }
+      }
+    }
+  }
+  const tsconfig = readJson(path.join(root, 'tsconfig.json')) ?? readJson(path.join(root, 'tsconfig.base.json'));
+  const compilerOptions = isRecord(tsconfig) && isRecord(tsconfig['compilerOptions']) ? tsconfig['compilerOptions'] : undefined;
+  const baseUrl = path.resolve(
+    root,
+    compilerOptions !== undefined && typeof compilerOptions['baseUrl'] === 'string'
+      ? compilerOptions['baseUrl']
+      : '.',
+  );
+  const aliases: Array<{ pattern: string; targets: readonly string[] }> = [];
+  if (compilerOptions !== undefined && isRecord(compilerOptions['paths'])) {
+    for (const [pattern, value] of Object.entries(compilerOptions['paths'])) {
+      if (!Array.isArray(value)) {
+        continue;
+      }
+      const targets = value.filter((item): item is string => typeof item === 'string');
+      if (targets.length > 0) {
+        aliases.push({ pattern, targets });
+      }
+    }
+    aliases.sort((left, right) => right.pattern.length - left.pattern.length);
+  }
+  const layout: WorkspaceLayout = { packages, aliases, baseUrl };
+  WORKSPACE_LAYOUTS.set(root, layout);
+  return layout;
+}
+
+function workspacePatterns(root: string, rootPackage: unknown): string[] {
+  const patterns: string[] = [];
+  if (isRecord(rootPackage)) {
+    const workspaces = rootPackage['workspaces'];
+    if (Array.isArray(workspaces)) {
+      patterns.push(...workspaces.filter((item): item is string => typeof item === 'string'));
+    } else if (isRecord(workspaces) && Array.isArray(workspaces['packages'])) {
+      patterns.push(...workspaces['packages'].filter((item): item is string => typeof item === 'string'));
+    }
+  }
+  try {
+    const yaml = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8');
+    let inPackages = false;
+    for (const line of yaml.split(/\r?\n/u)) {
+      if (/^\s*packages\s*:/u.test(line)) {
+        inPackages = true;
+        continue;
+      }
+      if (inPackages && /^\s*[A-Za-z]/u.test(line)) {
+        inPackages = false;
+      }
+      if (!inPackages) {
+        continue;
+      }
+      const match = /^\s*-\s*['"]?([^'"]+)['"]?\s*$/u.exec(line);
+      if (match?.[1] !== undefined) {
+        patterns.push(match[1].trim());
+      }
+    }
+  } catch {
+    // pnpm-workspace.yaml is optional.
+  }
+  return patterns;
+}
+
+/** Expand a small workspace glob such as `packages/*` or `apps/*` without scanning node_modules. */
+function expandWorkspacePattern(root: string, pattern: string): string[] {
+  const normalized = pattern.replace(/^\.\//u, '').replace(/\/+$/u, '');
+  if (normalized.length === 0) {
+    return [];
+  }
+  const parts = normalized.split('/');
+  const results: string[] = [];
+  const walk = (directory: string, index: number): void => {
+    if (results.length > 500) {
+      return;
+    }
+    if (index === parts.length) {
+      results.push(directory);
+      return;
+    }
+    const part = parts[index];
+    if (part === undefined) {
+      return;
+    }
+    if (part === '**') {
+      walk(directory, index + 1);
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+          walk(path.join(directory, entry.name), index);
+        }
+      }
+      return;
+    }
+    if (part === '*') {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+          walk(path.join(directory, entry.name), index + 1);
+        }
+      }
+      return;
+    }
+    walk(path.join(directory, part), index + 1);
+  };
+  walk(root, 0);
+  return results;
+}
+
+function resolvePackageTarget(
+  packageDirectory: string,
+  subpath: string,
+  language: LanguageId,
+  root: string,
+): string | undefined {
+  const candidates: string[] = [];
+  if (subpath.length > 0) {
+    candidates.push(path.join(packageDirectory, subpath));
+    candidates.push(path.join(packageDirectory, 'src', subpath));
+  } else {
+    const manifest = readJson(path.join(packageDirectory, 'package.json'));
+    collectPackageEntries(manifest, candidates);
+    candidates.push(path.join(packageDirectory, 'src', 'index'));
+    candidates.push(path.join(packageDirectory, 'index'));
+    candidates.push(path.join(packageDirectory, 'src', 'main'));
+  }
+  for (const candidate of candidates) {
+    const found = resolveFileCandidate(candidate, language, root);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+function collectPackageEntries(manifest: unknown, out: string[]): void {
+  if (!isRecord(manifest)) {
+    return;
+  }
+  const exportsField = manifest['exports'];
+  if (exportsField !== undefined) {
+    collectExportEntries(exportsField, out);
+  }
+  for (const field of ['module', 'main', 'types', 'typings'] as const) {
+    const value = manifest[field];
+    if (typeof value === 'string') {
+      out.push(value);
+    }
+  }
+}
+
+/** Collect every string target so a missing `types` path can fall back to `import`. */
+function collectExportEntries(value: unknown, out: string[]): void {
+  if (typeof value === 'string') {
+    out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectExportEntries(item, out);
+    }
+    return;
+  }
+  if (!isRecord(value)) {
+    return;
+  }
+  if ('.' in value) {
+    collectExportEntries(value['.'], out);
+    return;
+  }
+  const keys = Object.keys(value);
+  if (keys.some((key) => key.startsWith('.'))) {
+    // Subpath export map with no root entry: a root import has no target.
+    return;
+  }
+  const preferred = ['types', 'import', 'default', 'module', 'require', 'node', 'development'];
+  for (const key of preferred) {
+    if (key in value) {
+      collectExportEntries(value[key], out);
+    }
+  }
+  for (const item of Object.values(value)) {
+    collectExportEntries(item, out);
+  }
+}
+
+function resolvePathAlias(
+  source: string,
+  layout: WorkspaceLayout,
+  language: LanguageId,
+  root: string,
+): string | undefined {
+  for (const alias of layout.aliases) {
+    const star = alias.pattern.indexOf('*');
+    if (star < 0) {
+      if (source !== alias.pattern) {
+        continue;
+      }
+      for (const target of alias.targets) {
+        const found = resolveFileCandidate(path.resolve(layout.baseUrl, target), language, root);
+        if (found !== undefined) {
+          return found;
+        }
+      }
+      continue;
+    }
+    const prefix = alias.pattern.slice(0, star);
+    const suffix = alias.pattern.slice(star + 1);
+    if (!source.startsWith(prefix) || !source.endsWith(suffix)) {
+      continue;
+    }
+    const captured = source.slice(prefix.length, source.length - suffix.length);
+    for (const target of alias.targets) {
+      const expanded = target.replace('*', captured);
+      const found = resolveFileCandidate(path.resolve(layout.baseUrl, expanded), language, root);
+      if (found !== undefined) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}
+
+function resolveFileCandidate(candidate: string, language: LanguageId, root: string): string | undefined {
+  const extensions = RESOLVE_EXTENSIONS[language];
+  const hasExtension = /\.[^./\\]+$/u.test(candidate);
+  const candidates = [candidate];
+  if (!hasExtension) {
+    for (const extension of extensions) {
+      candidates.push(`${candidate}${extension}`);
+    }
+    for (const extension of extensions) {
+      candidates.push(path.join(candidate, `index${extension}`));
+    }
+  } else {
+    const stem = candidate.replace(/\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/iu, '');
+    for (const extension of extensions) {
+      candidates.push(`${stem}${extension}`);
+    }
+  }
+  for (const item of candidates) {
+    const found = existingFileWithinRoot(item, root);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
+function readJson(file: string): unknown {
+  try {
+    const raw = fs.readFileSync(file, 'utf8');
+    const withoutComments = raw
+      .replace(/\/\*[\s\S]*?\*\//gu, '')
+      .replace(/(^|[^:])\/\/.*$/gmu, '$1')
+      .replace(/,\s*([}\]])/gu, '$1');
+    return JSON.parse(withoutComments);
+  } catch {
+    return undefined;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stringField(value: unknown, field: string): string | undefined {
+  return isRecord(value) && typeof value[field] === 'string' ? value[field] : undefined;
+}

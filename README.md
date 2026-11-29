@@ -109,11 +109,12 @@ every result is bounded by the same character budget as the tree.
 Two module-level views answer the questions an outline does not:
 
 ```text
-exports  (1 file · 5 symbols)
+exports  (1 file · 5 symbols · 1 re-export)
 src/domain.ts
   :6  enum      State  State  "Order states."
   :12  type      OrderId  OrderId = string  "Identifier alias."
   :23  class     Repo  class Repo
+  :3  via       CartValidator from "./order.js"  -> src/order.ts
 ```
 
 ```text
@@ -124,15 +125,22 @@ src/domain.ts
   :3  reexp CartValidator from "./order.js"  -> src/order.ts
 ```
 
-- `exports` lists only top-level declarations carrying the language's exported
-  flag; `export { X } from` has no local declaration and is reported by
-  `imports` as `reexp`. Supports `path`, `depth`, `include`, `exclude`,
-  `languages`, `kinds`, `max_chars`.
+- `exports` lists top-level declarations carrying the language's exported flag,
+  plus `export … from` rows marked `via` (disable with `include_reexports:
+  false`; `kinds` filters declarations only). Supports `path`, `depth`,
+  `include`, `exclude`, `languages`, `kinds`, `max_chars`.
 - `imports` reuses the extractor references and `ProjectIndex`, so it reports
   the specifier exactly as written plus the workspace target. Filters:
   `resolved` (true/false), `external` (true/false), `dynamic` (true/false),
   `include_reexports` (default true). Runtime edges (`import()`, `require()`,
   `Class.forName`, `importlib.import_module`, `__import__`) are labelled `dyn`.
+- `group` (default true) collapses imports that share a specifier and target
+  into one `{ a, b, c }` row, which matters for barrel files and `node:fs`.
+  Use `group: false` for one row per symbol.
+- Monorepo imports resolve through `pnpm-workspace.yaml` / `package.json`
+  `workspaces` and each package's `exports`/`main`, and through `tsconfig.json`
+  `compilerOptions.paths`; a workspace package is a `->` target, not
+  `(external)`.
 - Both are read-only and share the same character budget and 20-second deadline
   as the other tools.
 
@@ -178,8 +186,8 @@ codetree is a stdio MCP server. Any MCP client that supports stdio can launch it
 | `read_file` | Numbered source lines prefixed by the file outline. Use `start_line`/`end_line` from the outline to read one implementation. |
 | `search` | Find declarations by name, signature or documentation (default), or search source text lines. |
 | `grep` | grep-style text search: literal or regex, case sensitivity, whole words, context lines, counts, files-with-matches. |
-| `exports` | List only the declarations a file or directory exposes, with line, kind, name, signature and purpose. |
-| `imports` | List imports with the specifier as written and the resolved workspace target; `export … from` rows are `reexp`, runtime edges are `dyn`. |
+| `exports` | List only the declarations a file or directory exposes, with line, kind, name, signature and purpose; `export … from` rows are marked `via`. |
+| `imports` | List imports with the specifier as written and the resolved workspace target; `export … from` rows are `reexp`, runtime edges are `dyn`; grouped by module by default. |
 | `usages` | Find where a symbol name is referenced or called across the workspace; `target` restricts resolved references to one file. |
 
 Common `outline` parameters: `path`, `depth`, `docs`, `kinds`, `languages`,

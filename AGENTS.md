@@ -18,17 +18,18 @@ to `/`, `C:\`, or the user's home directory.
 
 ```bash
 node -v                                      # must be >= 20
-npx -y @ringko-ai/codetree --version         # 0.5.0 or newer
+npx -y @ringko-ai/codetree --version         # 0.6.0 or newer
 ```
 
-- `0.5.0+` exposes `outline`, `read_file`, `search`, `grep`, `exports`,
-  `imports`, `usages`.
-- `0.4.0` adds `exports` and `imports`; `0.2.0` adds `grep`; `0.1.0` only has
-  the first three.
+- `0.6.0+` exposes `outline`, `read_file`, `search`, `grep`, `exports`,
+  `imports`, `usages`, resolves pnpm/tsconfig workspace packages, groups imports
+  by module, and reports re-exports as `via`.
+- `0.5.0` adds `usages` and runtime imports; `0.4.0` adds `exports`/`imports`;
+  `0.2.0` adds `grep`; `0.1.0` only has the first three.
 - The npm registry may still serve an older release (0.3.0 at the time of
   writing). When a tool is missing, prefer a local checkout
-  (`node <CODETREE_DIR>/dist/main.js`, run `pnpm build` first) or the 0.5.0
-  tarball until 0.5.0 is published.
+  (`node <CODETREE_DIR>/dist/main.js`, run `pnpm build` first) or the 0.6.0
+  tarball until 0.6.0 is published.
 
 Smoke test before touching any config:
 
@@ -172,9 +173,13 @@ the tool list. Mention that the server is read-only and confined to
 - `search` for declarations (name/signature/doc). `grep` for text, with `-i`,
   `-w`, `-C`, `-l`, `-c`, `--include`, `--exclude`.
 - `exports` answers "what does this file or directory publish?" (`kinds` filters
-  classes, interfaces, functions, ...). `imports` answers "what does it depend
-  on?", with `dynamic: true` for runtime imports (`import()`, `require()`,
-  `Class.forName`, `dlopen`, ...) marked `dyn`.
+  classes, interfaces, functions, ...; `export … from` rows are `via`).
+  `imports` answers "what does it depend on?", with `dynamic: true` for runtime
+  imports (`import()`, `require()`, `Class.forName`, `dlopen`, ...) marked
+  `dyn`; `group: false` gives one row per symbol, otherwise rows share a
+  specifier. Workspace packages (`@scope/pkg`) resolve through
+  `pnpm-workspace.yaml`/`workspaces` and package `exports`/`main`, plus tsconfig
+  `paths`; they are no longer labelled `(external)`.
 - `usages` is the reverse lookup: give a `name` (or `target` file) and get call
   sites, imports and type references across the workspace; `include_calls` and
   `include_imports` widen the result.

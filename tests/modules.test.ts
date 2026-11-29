@@ -13,14 +13,18 @@ function textOf(result: { content: Array<{ type: string; text?: string }> }): st
 test('exports lists only top-level exported declarations', async () => {
   const context = toolContextFor('ts-basic');
   const text = textOf(await runExports(context, { path: 'src/domain.ts' }));
-  expect(text).toContain('exports  (1 file · 5 symbols)');
+  expect(text).toContain('exports  (1 file · 5 symbols · 1 re-export)');
+  expect(text).toContain('via       CartValidator from "./order.js"  -> src/order.ts');
   expect(text).toContain(':6  enum      State');
   expect(text).toContain(':12  type      OrderId');
   expect(text).toContain(':14  namespace Store');
   expect(text).toContain(':21  function  make');
   expect(text).toContain(':23  class     Repo');
-  expect(text).not.toContain('CartValidator');
   expect(text).not.toContain('cache');
+
+  const noVia = textOf(await runExports(context, { path: 'src/domain.ts', include_reexports: false }));
+  expect(noVia).toContain('exports  (1 file · 5 symbols)');
+  expect(noVia).not.toContain('via');
 });
 
 test('exports supports kind filters and directory depth', async () => {
@@ -60,17 +64,20 @@ test('imports reports dynamic TypeScript imports and requires', async () => {
   const context = toolContextFor('ts-basic');
   const text = textOf(await runImports(context, { path: 'src/dynamic.ts' }));
   expect(text).toContain('(1 file · 2 imports)');
-  expect(text).toContain(':2  dyn   order from "./order.js"  -> src/order.ts');
-  expect(text).toContain(':7  dyn   order from "./order.js"  -> src/order.ts');
+  expect(text).toContain(':2,7  dyn   { order } from "./order.js"  -> src/order.ts');
 
   const staticOnly = textOf(await runImports(context, { path: 'src/dynamic.ts', dynamic: false }));
   expect(staticOnly).toContain('(no imports)');
+
+  const ungrouped = textOf(await runImports(context, { path: 'src/dynamic.ts', group: false }));
+  expect(ungrouped).toContain(':2  dyn   order from "./order.js"  -> src/order.ts');
+  expect(ungrouped).toContain(':7  dyn   order from "./order.js"  -> src/order.ts');
 });
 
 test('imports reports Python importlib and Java Class.forName as dynamic', async () => {
   const python = toolContextFor('python-basic');
   const pythonText = textOf(await runImports(python, { path: 'app/dynamic.py' }));
-  expect(pythonText).toContain('dyn   models from "app.models"  -> app/models.py');
+  expect(pythonText).toContain(':8,13  dyn   { models } from "app.models"  -> app/models.py');
 
   const java = toolContextFor('java-basic');
   const javaText = textOf(
@@ -88,6 +95,30 @@ test('imports reports C dlopen and Go plugin.Open as dynamic', async () => {
   const go = toolContextFor('go-basic');
   const goText = textOf(await runImports(go, { path: 'order/dynamic.go' }));
   expect(goText).toContain('dyn   plugin.so from "plugin.so"  (external)');
+});
+
+test('imports resolves workspace packages and tsconfig aliases', async () => {
+  const context = toolContextFor('workspace');
+  const text = textOf(
+    await runImports(context, { path: 'packages/app/src/server.ts', group: false }),
+  );
+  expect(text).toContain('@ringko-ai/config');
+  expect(text).toContain('-> packages/config/src/index.ts');
+  expect(text).toContain('@app/helper');
+  expect(text).toContain('-> packages/app/src/helper.ts');
+  expect(text).toContain('node:path');
+  expect(text).toContain('(external)');
+
+  const grouped = textOf(await runImports(context, { path: 'packages/app/src/server.ts' }));
+  expect(grouped).toContain('{ configVersion, sameWorkspace } from "@ringko-ai/config"');
+});
+
+test('exports resolves workspace re-exports with via', async () => {
+  const context = toolContextFor('workspace');
+  const text = textOf(await runExports(context, { path: 'packages/config/src' }));
+  expect(text).toContain('via       sameWorkspace from "./workspace.js"');
+  expect(text).toContain('via       * from "./extra.js"  -> packages/config/src/extra.ts');
+  expect(text).toContain('configVersion');
 });
 
 test('usages finds calls and type positions', async () => {

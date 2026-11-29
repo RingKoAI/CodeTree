@@ -34,7 +34,7 @@ requested path
 | `src/parse/reference-set.ts` | Builtin-type filters, type-identifier walking, reference collection and deduplication. |
 | `src/parse/langs/*` | Per-language directories: `symbols.ts`, `references.ts`, and an `index.ts` entry point. |
 | `src/refs/project-index/index.ts` | Class/package index, reference resolution, declared-name handling. |
-| `src/refs/project-index/resolvers.ts` | Path, Go module, Rust crate, Dart package, Swift package and include resolution. |
+| `src/refs/project-index/resolvers.ts` | Path rules, monorepo package and tsconfig alias resolution. |
 | `src/render/tree.ts` | Unicode tree, per-file detail, footer statistics, character budget. |
 | `src/render/references.ts` | Reference block, kind abbreviations, resolution markers. |
 | `src/render/json.ts` | Stable machine-readable shape. |
@@ -48,8 +48,8 @@ requested path
 | `src/tools/grep/matcher.ts` | Pattern compilation and invalid-regex errors. |
 | `src/tools/modules/index.ts` | `exports`, `imports` and `usages` entry points. |
 | `src/tools/modules/target.ts` | Shared bounded file/outline loading for module queries. |
-| `src/tools/modules/exports.ts` | Top-level exported declarations only. |
-| `src/tools/modules/imports.ts` | Imports with resolved targets, `reexp`/`dyn` labels and filters. |
+| `src/tools/modules/exports.ts` | Top-level exported declarations plus `via` re-exports. |
+| `src/tools/modules/imports.ts` | Imports with resolved targets, `reexp`/`dyn` labels, filters and module grouping. |
 | `src/tools/modules/usages.ts` | Reverse lookup: resolved type positions and name-matched call sites. |
 | `src/util/paths.ts` | Realpath canonicalisation, root containment, root-relative fallback. |
 | `src/util/fs.ts` | Size and binary checks for source reads. |

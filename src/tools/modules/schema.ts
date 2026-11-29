@@ -45,6 +45,10 @@ export const exportsInputSchema = {
     .max(ALL_SYMBOL_KINDS.length)
     .optional()
     .describe('Keep only exported declarations of these kinds (default: every kind).'),
+  include_reexports: z
+    .boolean()
+    .optional()
+    .describe('Include `export … from` rows as `via` (default true; ignored when `kinds` is set).'),
 } as const;
 
 export const importsInputSchema = {
@@ -65,6 +69,10 @@ export const importsInputSchema = {
     .boolean()
     .optional()
     .describe('true: only runtime imports (`import()`, `require()`, `Class.forName`, `importlib`); false: only static imports.'),
+  group: z
+    .boolean()
+    .optional()
+    .describe('Group imports that share a specifier and target into `{ a, b }` rows (default true).'),
 } as const;
 
 export const usagesInputSchema = {

@@ -7,7 +7,9 @@
  */
 
 import { LIMITS } from '../../config.js';
-import type { SymbolKind, SymbolNode } from '../../model/outline.js';
+import type { LanguageId, Reference, SymbolKind, SymbolNode } from '../../model/outline.js';
+import { ProjectIndex, resolveFileReferences } from '../../refs/project-index/index.js';
+import { readSourceFile } from '../../util/fs.js';
 import { escapeForDisplay, truncate } from '../../util/text.js';
 import { displayPath } from '../../util/paths.js';
 import type { ToolContext } from '../context.js';
@@ -26,20 +28,30 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
   });
 
   const kinds = args.kinds === undefined ? undefined : new Set<SymbolKind>(args.kinds);
-  const groups: Array<{ rel: string; symbols: SymbolNode[] }> = [];
+  const index = ProjectIndex.build(loaded.root);
+  const groups: Array<{ rel: string; symbols: SymbolNode[]; reexports: ReexportRow[] }> = [];
   let total = 0;
+  let totalReexports = 0;
   for (const file of loaded.files) {
     const symbols = file.outline.symbols.filter(
       (symbol) => symbol.exported === true && (kinds === undefined || kinds.has(symbol.kind)),
     );
-    if (symbols.length === 0) {
+    const reexports =
+      kinds !== undefined || args.include_reexports === false
+        ? []
+        : collectReexports(file.outline.references, file.abs, file.language, loaded.root, index);
+    if (symbols.length === 0 && reexports.length === 0) {
       continue;
     }
-    groups.push({ rel: displayPath(file.abs, loaded.root), symbols });
+    groups.push({ rel: displayPath(file.abs, loaded.root), symbols, reexports });
     total += symbols.length;
+    totalReexports += reexports.length;
   }
 
-  const header = `exports  (${groups.length} file${groups.length === 1 ? '' : 's'} · ${total} symbol${total === 1 ? '' : 's'})`;
+  const counts =
+    `${total} symbol${total === 1 ? '' : 's'}` +
+    (totalReexports > 0 ? ` · ${totalReexports} re-export${totalReexports === 1 ? '' : 's'}` : '');
+  const header = `exports  (${groups.length} file${groups.length === 1 ? '' : 's'} · ${counts})`;
   const lines: string[] = [header];
   const budget = Math.min(args.max_chars ?? context.outputBudget, LIMITS.defaultSearchChars, LIMITS.maxChars);
   let used = 0;
@@ -65,6 +77,13 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
         break;
       }
     }
+    for (const row of group.reexports) {
+      const names = row.names.length === 1 ? row.names[0] : `{ ${row.names.join(', ')} }`;
+      const target = row.path === undefined ? (row.external ? '  (external)' : '') : `  -> ${row.path}`;
+      if (!push(`  :${row.line}  ${'via'.padEnd(9)} ${names} from "${truncate(escapeForDisplay(row.source), 120)}"${target}`)) {
+        break;
+      }
+    }
     if (truncated) {
       break;
     }
@@ -78,8 +97,84 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
   }
   lines.push(
     '',
-    `[${groups.length} file${groups.length === 1 ? '' : 's'} · ${total} symbol${total === 1 ? '' : 's'} · ` +
+    `[${groups.length} file${groups.length === 1 ? '' : 's'} · ${counts} · ` +
       `${loaded.scannedFiles} scanned · ${loaded.elapsedMs} ms]`,
   );
   return textResult(lines.join('\n'));
+}
+
+interface ReexportRow {
+  line: number;
+  source: string;
+  names: string[];
+  path?: string;
+  external: boolean;
+}
+
+function collectReexports(
+  references: readonly Reference[],
+  fromFile: string,
+  language: LanguageId,
+  root: string,
+  index: ProjectIndex,
+): ReexportRow[] {
+  if (!references.some((reference) => reference.kind === 'import' || reference.kind === 'require')) {
+    return [];
+  }
+  const lines = readLines(fromFile);
+  if (lines === undefined) {
+    return [];
+  }
+  const resolved = resolveFileReferences(references, fromFile, language, root, index);
+  const rows = new Map<string, ReexportRow>();
+  for (let position = 0; position < references.length; position += 1) {
+    const reference = references[position];
+    const target = resolved[position];
+    if (reference === undefined || target === undefined) {
+      continue;
+    }
+    if ((reference.kind !== 'import' && reference.kind !== 'require') || reference.source === undefined) {
+      continue;
+    }
+    if (!isReexport(lines, reference.line)) {
+      continue;
+    }
+    const key = `${reference.line}\u0000${reference.source}`;
+    const existing = rows.get(key);
+    const name = reference.alias ?? reference.name;
+    if (existing === undefined) {
+      rows.set(key, {
+        line: reference.line,
+        source: reference.source,
+        names: [name],
+        ...(target.path === undefined ? {} : { path: target.path }),
+        external: target.external === true,
+      });
+    } else {
+      existing.names.push(name);
+    }
+  }
+  return [...rows.values()].sort((left, right) => left.line - right.line);
+}
+
+function isReexport(lines: readonly string[], line: number): boolean {
+  const start = Math.max(0, line - 6);
+  for (let index = line - 1; index >= start; index -= 1) {
+    const text = lines[index] ?? '';
+    if (/\bexport\b[^;]*\bfrom\b/u.test(text) || /\bexport\s*\*/u.test(text)) {
+      return true;
+    }
+    if (/\b(?:import|const|function|class|interface|type|enum)\b/u.test(text)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function readLines(abs: string): string[] | undefined {
+  try {
+    return readSourceFile(abs, LIMITS.maxFileBytes).text.split(/\r?\n/u);
+  } catch {
+    return undefined;
+  }
 }

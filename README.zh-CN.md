@@ -100,11 +100,12 @@ codetree grep --include '*.java' "place" src
 两个模块级视图补上 outline 不直接回答的问题：
 
 ```text
-exports  (1 file · 5 symbols)
+exports  (1 file · 5 symbols · 1 re-export)
 src/domain.ts
   :6  enum      State  State  "Order states."
   :12  type      OrderId  OrderId = string  "Identifier alias."
   :23  class     Repo  class Repo
+  :3  via       CartValidator from "./order.js"  -> src/order.ts
 ```
 
 ```text
@@ -115,14 +116,21 @@ src/domain.ts
   :3  reexp CartValidator from "./order.js"  -> src/order.ts
 ```
 
-- `exports` 只列带导出标记的顶层声明；`export { X } from` 没有本地声明，
-  会由 `imports` 以 `reexp` 报告。支持 `path`、`depth`、`include`、`exclude`、
-  `languages`、`kinds`、`max_chars`。
+- `exports` 列带导出标记的顶层声明，另把 `export … from` 标为 `via`
+  （可用 `include_reexports: false` 关闭；`kinds` 只过滤声明）。支持
+  `path`、`depth`、`include`、`exclude`、`languages`、`kinds`、`max_chars`。
 - `imports` 复用抽取器的 references 和 `ProjectIndex`，输出原始 specifier 和
   解析到的目标文件。过滤参数：`resolved`（true/false）、`external`（true/false）、
   `dynamic`（true/false）、`include_reexports`（默认 true）。运行时依赖
   （`import()`、`require()`、`Class.forName`、`importlib.import_module`、`__import__`）
   标为 `dyn`。
+- `group`（默认 true）把共享同一 specifier 和目标的导入合并成
+  `{ a, b, c }` 一行，barrel 文件和 `node:fs` 尤其明显；需要逐符号视图时
+  传 `group: false`。
+- monorepo 导入按 `pnpm-workspace.yaml` / `package.json` 的 `workspaces`
+  找到包目录，再按包的 `exports`/`main` 或 `tsconfig.json` 的
+  `compilerOptions.paths` 解析；工作区包会显示为 `->` 目标，不再误标
+  `(external)`。
 - 两者都只读，与其它工具共用字符预算和 20 秒时间预算。
 
 ## 反向引用
@@ -164,8 +172,8 @@ codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可
 | `read_file` | 带行号的源码，前缀是该文件的符号大纲；用 `start_line`/`end_line` 只读一个实现。 |
 | `search` | 按名称/签名/文档查声明（默认），或按文本查源码行。 |
 | `grep` | grep 风格文本搜索：字面量/正则、大小写、整词、上下文行、计数、只列文件名。 |
-| `exports` | 只列文件或目录导出的顶层声明：行号、kind、名称、签名、用途。 |
-| `imports` | 列导入的原始 specifier 与解析到的目标文件；`export … from` 标为 `reexp`，运行时依赖标为 `dyn`。 |
+| `exports` | 只列文件或目录导出的顶层声明：行号、kind、名称、签名、用途；`export … from` 标为 `via`。 |
+| `imports` | 列导入的原始 specifier 与解析到的目标文件；`export … from` 标为 `reexp`，运行时依赖标为 `dyn`；默认按模块聚合。 |
 | `usages` | 反向查找符号名在哪些文件被引用或调用；`target` 可把解析结果限制到某个文件。 |
 
 `outline` 常用参数：`path`、`depth`、`docs`、`kinds`、`languages`、`max_entries`、

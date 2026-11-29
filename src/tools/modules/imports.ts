@@ -79,6 +79,7 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
     total += rows.length;
   }
 
+  const grouped = args.group !== false;
   const lines: string[] = [
     `imports  (${groups.length} file${groups.length === 1 ? '' : 's'} · ${total} import${total === 1 ? '' : 's'})`,
   ];
@@ -99,8 +100,8 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
     if (!push(group.rel)) {
       break;
     }
-    for (const row of group.rows) {
-      if (!push(formatRow(row))) {
+    for (const line of grouped ? formatGroups(group.rows) : group.rows.map(formatRow)) {
+      if (!push(line)) {
         break;
       }
     }
@@ -130,19 +131,70 @@ interface ImportRow {
 
 function formatRow(row: ImportRow): string {
   const { reference } = row;
-  const label = reference.dynamic === true ? 'dyn' : row.reexport ? 'reexp' : reference.kind === 'require' ? 'req' : 'imp';
-  const source = reference.source === undefined ? '(no specifier)' : `"${truncate(escapeForDisplay(reference.source), 120)}"`;
+  const label = labelOf(row);
+  return `  :${reference.line}  ${label.padEnd(5)} ${nameOf(reference)} from ${specifierOf(reference)}${targetOf(reference)}`;
+}
+
+/** Collapse rows that share a specifier, label and target into one line. */
+function formatGroups(rows: ImportRow[]): string[] {
+  if (rows.length <= 1) {
+    return rows.map(formatRow);
+  }
+  const byKey = new Map<string, ImportRow[]>();
+  const keys: string[] = [];
+  for (const row of rows) {
+    const key = `${labelOf(row)}\u0000${row.reference.source ?? ''}\u0000${row.reference.path ?? ''}\u0000${row.reference.external === true ? 'e' : ''}`;
+    const existing = byKey.get(key);
+    if (existing === undefined) {
+      byKey.set(key, [row]);
+      keys.push(key);
+    } else {
+      existing.push(row);
+    }
+  }
+  return keys.map((key) => {
+    const grouped = byKey.get(key) ?? [];
+    if (grouped.length === 1) {
+      return formatRow(grouped[0] as ImportRow);
+    }
+    const first = grouped[0] as ImportRow;
+    const label = labelOf(first);
+    const lines = [...new Set(grouped.map((row) => row.reference.line))].sort((a, b) => a - b);
+    const lineLabel =
+      lines.length > 3 ? `${lines[0]}-${lines[lines.length - 1]}` : lines.join(',');
+    const names = [
+      ...new Set(
+        grouped
+          .map((row) => nameOf(row.reference))
+          .sort((left, right) => left.localeCompare(right)),
+      ),
+    ];
+    return `  :${lineLabel}  ${label.padEnd(5)} { ${names.join(', ')} } from ${specifierOf(first.reference)}${targetOf(first.reference)}`;
+  });
+}
+
+function labelOf(row: ImportRow): string {
+  return row.reference.dynamic === true ? 'dyn' : row.reexport ? 'reexp' : row.reference.kind === 'require' ? 'req' : 'imp';
+}
+
+function nameOf(reference: Reference): string {
   const alias =
     reference.alias !== undefined && reference.alias !== reference.name
       ? ` as ${escapeForDisplay(reference.alias)}`
       : '';
-  const target =
-    reference.path !== undefined
-      ? `  -> ${reference.path}`
-      : reference.external === true
-        ? '  (external)'
-        : '';
-  return `  :${reference.line}  ${label.padEnd(5)} ${escapeForDisplay(reference.name)}${alias} from ${source}${target}`;
+  return `${escapeForDisplay(reference.name)}${alias}`;
+}
+
+function specifierOf(reference: Reference): string {
+  return reference.source === undefined ? '(no specifier)' : `"${truncate(escapeForDisplay(reference.source), 120)}"`;
+}
+
+function targetOf(reference: Reference): string {
+  return reference.path !== undefined
+    ? `  -> ${reference.path}`
+    : reference.external === true
+      ? '  (external)'
+      : '';
 }
 
 function isReexport(line: string): boolean {

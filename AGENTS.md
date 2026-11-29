@@ -156,7 +156,7 @@ dynamic import, and `usages` for a symbol that is called from another file:
 ```
 
 If the client shows fewer than seven tools, the registry still resolved an older
-release — switch to a local checkout or the 0.5.0 tarball.
+release — switch to a local checkout or the 0.6.0 tarball.
 
 ## 5. Report
 
@@ -194,7 +194,7 @@ the tool list. Mention that the server is read-only and confined to
 | `PATH_OUTSIDE_ROOT` | `CODETREE_ROOTS` does not contain the path; fix the root, not the path |
 | `missing grammars` | use `npx` (grammars ship in the package) or rebuild the checkout (`pnpm build`) |
 | Android Studio rejects the server | stdio is unsupported; use HTTP + bridge |
-| Fewer than seven tools | registry serves an older release; use 0.5.0+ or the local build |
+| Fewer than seven tools | registry serves an older release; use 0.6.0+ or the local build |
 
 ## License
 

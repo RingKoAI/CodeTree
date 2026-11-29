@@ -46,36 +46,9 @@ export function collectCReferences(ast: Ast, context: ExtractContext): Reference
           collectReferencesInto(ast, child, set, language);
         }
         break;
-      case 'call_expression': {
-        const fn = ast.field(node, 'function');
-        if (fn !== undefined) {
-          const name =
-            fn.type === 'identifier'
-              ? fn.text
-              : fn.type === 'field_expression'
-                ? ast.field(fn, 'field')?.text
-                : undefined;
-          if (name !== undefined && name.length > 0) {
-            set.add({ kind: 'call', name, line: ast.lineOf(node) });
-          }
-          if (name === 'dlopen' || name === 'LoadLibraryA' || name === 'LoadLibraryW') {
-            const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
-            const first = args === undefined ? undefined : ast.kids(args)[0];
-            const source = literalValue(first);
-            if (source !== undefined) {
-              set.add({
-                kind: 'import',
-                name: source.split('/').pop() ?? source,
-                source,
-                line: ast.lineOf(node),
-                external: true,
-                dynamic: true,
-              });
-            }
-          }
-        }
+      case 'call_expression':
+        collectCall(ast, node, set);
         break;
-      }
       default:
         break;
     }
@@ -149,6 +122,51 @@ function collectFunction(
     }
   }
   set.addTypeNode(ast, ast.field(node, 'type'), 'return', ast.lineOf(node), language);
+  const body = ast.field(node, 'body');
+  if (body !== undefined) {
+    collectCalls(ast, body, set);
+  }
+}
+
+/** Recursively collect call sites inside a function body. */
+function collectCalls(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {
+  if (node.type === 'call_expression') {
+    collectCall(ast, node, set);
+  }
+  for (const child of ast.kids(node)) {
+    collectCalls(ast, child, set);
+  }
+}
+
+function collectCall(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {
+  const fn = ast.field(node, 'function');
+  if (fn === undefined) {
+    return;
+  }
+  const name =
+    fn.type === 'identifier'
+      ? fn.text
+      : fn.type === 'field_expression'
+        ? ast.field(fn, 'field')?.text
+        : undefined;
+  if (name !== undefined && name.length > 0) {
+    set.add({ kind: 'call', name, line: ast.lineOf(node) });
+  }
+  if (name === 'dlopen' || name === 'LoadLibraryA' || name === 'LoadLibraryW') {
+    const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
+    const first = args === undefined ? undefined : ast.kids(args)[0];
+    const source = literalValue(first);
+    if (source !== undefined) {
+      set.add({
+        kind: 'import',
+        name: source.split('/').pop() ?? source,
+        source,
+        line: ast.lineOf(node),
+        external: true,
+        dynamic: true,
+      });
+    }
+  }
 }
 
 function collectDeclaration(

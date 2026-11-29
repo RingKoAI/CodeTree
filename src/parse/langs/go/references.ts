@@ -36,40 +36,9 @@ export function collectGoReferences(ast: Ast, context: ExtractContext): Referenc
           set.addTypeNode(ast, ast.field(spec, 'type'), 'type', ast.lineOf(spec), language);
         }
         break;
-      case 'call_expression': {
-        const fn = ast.field(node, 'function');
-        if (fn !== undefined) {
-          const name =
-            fn.type === 'selector_expression'
-              ? ast.field(fn, 'field')?.text
-              : fn.type === 'identifier'
-                ? fn.text
-                : undefined;
-          if (name !== undefined && name.length > 0) {
-            set.add({ kind: 'call', name, line: ast.lineOf(node) });
-          }
-          if (
-            name === 'Open' &&
-            fn.type === 'selector_expression' &&
-            ast.text(ast.field(fn, 'operand')).trim() === 'plugin'
-          ) {
-            const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
-            const first = args === undefined ? undefined : ast.kids(args)[0];
-            const source = literalValue(first);
-            if (source !== undefined) {
-              set.add({
-                kind: 'import',
-                name: lastSegment(source),
-                source,
-                line: ast.lineOf(node),
-                external: true,
-                dynamic: true,
-              });
-            }
-          }
-        }
+      case 'call_expression':
+        collectCall(ast, node, set);
         break;
-      }
       default:
         break;
     }
@@ -159,6 +128,55 @@ function collectFunction(
   const parameter = ast.child(receiver, 'parameter_declaration');
   if (parameter !== undefined) {
     set.addTypeNode(ast, ast.field(parameter, 'type'), 'type', ast.lineOf(parameter), language);
+  }
+  const body = ast.field(node, 'body');
+  if (body !== undefined) {
+    collectCalls(ast, body, set);
+  }
+}
+
+/** Recursively collect call sites inside a function body. */
+function collectCalls(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {
+  if (node.type === 'call_expression') {
+    collectCall(ast, node, set);
+  }
+  for (const child of ast.kids(node)) {
+    collectCalls(ast, child, set);
+  }
+}
+
+function collectCall(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {
+  const fn = ast.field(node, 'function');
+  if (fn === undefined) {
+    return;
+  }
+  const name =
+    fn.type === 'selector_expression'
+      ? ast.field(fn, 'field')?.text
+      : fn.type === 'identifier'
+        ? fn.text
+        : undefined;
+  if (name !== undefined && name.length > 0) {
+    set.add({ kind: 'call', name, line: ast.lineOf(node) });
+  }
+  if (
+    name === 'Open' &&
+    fn.type === 'selector_expression' &&
+    ast.text(ast.field(fn, 'operand')).trim() === 'plugin'
+  ) {
+    const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
+    const first = args === undefined ? undefined : ast.kids(args)[0];
+    const source = literalValue(first);
+    if (source !== undefined) {
+      set.add({
+        kind: 'import',
+        name: source.split('/').pop() ?? source,
+        source,
+        line: ast.lineOf(node),
+        external: true,
+        dynamic: true,
+      });
+    }
   }
 }
 

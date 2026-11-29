@@ -80,6 +80,16 @@ test('imports reports Python importlib and Java Class.forName as dynamic', async
   expect(javaText).toContain('-> src/main/java/com/acme/order/Order.java');
 });
 
+test('imports reports C dlopen and Go plugin.Open as dynamic', async () => {
+  const c = toolContextFor('c-basic');
+  const cText = textOf(await runImports(c, { path: 'src/dynamic.c' }));
+  expect(cText).toContain('dyn   libfoo.so from "libfoo.so"  (external)');
+
+  const go = toolContextFor('go-basic');
+  const goText = textOf(await runImports(go, { path: 'order/dynamic.go' }));
+  expect(goText).toContain('dyn   plugin.so from "plugin.so"  (external)');
+});
+
 test('usages finds calls and type positions', async () => {
   const context = toolContextFor('ts-basic');
   const save = textOf(await runUsages(context, { name: 'save' }));

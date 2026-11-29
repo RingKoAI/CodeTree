@@ -51,7 +51,7 @@ test('outlines Rust structs, traits and impl methods', async () => {
 test('outlines C records and resolves quoted includes', async () => {
   const header = await outlineText('c-basic', 'include/order.h');
   expect(header).toContain('cls typedef struct Order');
-  expect(header).toContain('enum enum Status');
+  expect(header).toContain('enum Status');
   expect(header).toContain('fn int place(Order *order, const Cart *cart)');
 
   const source = await outlineText('c-basic', 'src/order.c');

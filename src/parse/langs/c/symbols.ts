@@ -163,7 +163,7 @@ function buildEnum(ast: Ast, node: SyntaxNode, name: string, alias?: string): Sy
   return finish(ast, node, {
     kind: 'enum',
     name,
-    signature: `enum ${name}${alias !== undefined && alias !== name ? ` ${alias}` : ''}`,
+    signature: `${name}${alias !== undefined && alias !== name ? ` ${alias}` : ''}`,
     ...ast.rangeOf(node),
     children,
   });

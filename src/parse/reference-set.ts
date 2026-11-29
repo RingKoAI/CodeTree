@@ -1,0 +1,263 @@
+/**
+ * Reference collection for the extractors.
+ *
+ * Every extractor records names as written; the resolver decides later whether a
+ * name points into the workspace. Duplicates collapse to the strongest
+ * relationship so an imported class used in five signatures appears once.
+ */
+
+import type { Node as SyntaxNode } from 'web-tree-sitter';
+
+import type { LanguageId, Reference, ReferenceKind } from '../model/outline.js';
+import type { Ast } from './ast.js';
+
+export interface ReferenceDraft {
+  kind: ReferenceKind;
+  name: string;
+  source?: string;
+  alias?: string;
+  line: number;
+}
+
+const KIND_PRIORITY: Record<ReferenceKind, number> = {
+  import: 0,
+  require: 1,
+  extends: 2,
+  implements: 3,
+  new: 4,
+  field: 5,
+  param: 6,
+  return: 7,
+  type: 8,
+};
+
+/** Types that are language built-ins and never worth a row. */
+const BUILTIN_TYPES: Record<LanguageId, readonly string[]> = {
+  typescript: [
+    'string',
+    'number',
+    'boolean',
+    'any',
+    'unknown',
+    'never',
+    'void',
+    'object',
+    'symbol',
+    'bigint',
+    'undefined',
+    'null',
+    'this',
+    'Array',
+    'ReadonlyArray',
+    'Record',
+    'Partial',
+    'Required',
+    'Readonly',
+    'Pick',
+    'Omit',
+    'Map',
+    'Set',
+    'WeakMap',
+    'WeakSet',
+    'ReadonlyMap',
+    'ReadonlySet',
+    'Date',
+    'Promise',
+    'RegExp',
+    'Error',
+    'JSON',
+    'Math',
+    'Object',
+    'String',
+    'Number',
+    'Boolean',
+  ],
+  tsx: [],
+  javascript: ['Object', 'Array', 'Promise', 'Map', 'Set', 'Date', 'Error', 'JSON', 'Math'],
+  python: ['str', 'int', 'float', 'bool', 'bytes', 'list', 'dict', 'set', 'tuple', 'object', 'type', 'None'],
+  java: [
+    'void',
+    'boolean',
+    'byte',
+    'char',
+    'short',
+    'int',
+    'long',
+    'float',
+    'double',
+    'String',
+    'Object',
+    'Integer',
+    'Long',
+    'Boolean',
+    'Character',
+    'Byte',
+    'Short',
+    'Float',
+    'Double',
+    'Number',
+    'Void',
+    'Class',
+    'Enum',
+    'Iterable',
+    'Comparable',
+    'Runnable',
+    'Throwable',
+    'Exception',
+    'RuntimeException',
+  ],
+  kotlin: [
+    'Int',
+    'Long',
+    'Short',
+    'Byte',
+    'Float',
+    'Double',
+    'Boolean',
+    'Char',
+    'String',
+    'Unit',
+    'Any',
+    'Nothing',
+    'Array',
+    'List',
+    'MutableList',
+    'Map',
+    'MutableMap',
+    'Set',
+    'MutableSet',
+    'Pair',
+    'Triple',
+    'Result',
+    'Sequence',
+    'Iterable',
+  ],
+};
+
+const BUILTIN_SETS = new Map<LanguageId, ReadonlySet<string>>();
+
+export function builtinTypes(language: LanguageId): ReadonlySet<string> {
+  const cached = BUILTIN_SETS.get(language);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const list = language === 'tsx' ? BUILTIN_TYPES.typescript : BUILTIN_TYPES[language];
+  const set = new Set(list);
+  BUILTIN_SETS.set(language, set);
+  return set;
+}
+
+/** Last segment of a qualified name (`com.acme.Foo` -> `Foo`). */
+export function lastSegment(qualified: string): string {
+  const clean = qualified.replace(/\/\*$/u, '').replace(/;\s*$/u, '');
+  return clean.split(/[.:/]/u).filter((part) => part.length > 0).pop() ?? clean;
+}
+
+/** Value of a string-literal node without its quotes. */
+export function literalValue(node: SyntaxNode | null | undefined): string | undefined {
+  if (node === null || node === undefined) {
+    return undefined;
+  }
+  const text = node.text.trim();
+  const match = /^['"`](.*)['"`]$/su.exec(text);
+  if (match?.[1] !== undefined) {
+    return match[1];
+  }
+  return text.length > 0 ? text : undefined;
+}
+
+/**
+ * Type names inside a type node (`Foo`, `Foo<Bar>`, `a.b.Foo`, `Foo?`).
+ *
+ * Qualified types contribute their last segment, which is the name that can be
+ * matched against the file name or import table.
+ */
+export function typeNames(ast: Ast, node: SyntaxNode | null | undefined, language: LanguageId): string[] {
+  if (node === null || node === undefined) {
+    return [];
+  }
+  const skip = builtinTypes(language);
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const visit = (current: SyntaxNode): void => {
+    if (
+      current.type === 'type_identifier' ||
+      current.type === 'identifier' ||
+      current.type === 'simple_identifier'
+    ) {
+      const name = current.text;
+      if (name.length > 0 && !skip.has(name) && !seen.has(name)) {
+        seen.add(name);
+        names.push(name);
+      }
+      return;
+    }
+    if (current.type === 'scoped_type_identifier' || current.type === 'scoped_identifier') {
+      const name = current.text.split('.').pop() ?? '';
+      if (name.length > 0 && !skip.has(name) && !seen.has(name)) {
+        seen.add(name);
+        names.push(name);
+      }
+      return;
+    }
+    for (const child of ast.kids(current)) {
+      visit(child);
+    }
+  };
+  visit(node);
+  return names;
+}
+
+/** Collects drafts and collapses duplicates in one pass at the end. */
+export class ReferenceSet {
+  private readonly drafts: ReferenceDraft[] = [];
+
+  add(draft: ReferenceDraft): void {
+    if (draft.name.length > 0) {
+      this.drafts.push(draft);
+    }
+  }
+
+  addTypeNode(ast: Ast, node: SyntaxNode | null | undefined, kind: ReferenceKind, line: number, language: LanguageId): void {
+    for (const name of typeNames(ast, node, language)) {
+      this.add({ kind, name, line });
+    }
+  }
+
+  finish(limit: number): Reference[] {
+    const byName = new Map<string, Reference>();
+    for (const draft of this.drafts) {
+      const existing = byName.get(draft.name);
+      if (existing === undefined) {
+        byName.set(draft.name, { ...draft });
+        continue;
+      }
+      if (KIND_PRIORITY[draft.kind] < KIND_PRIORITY[existing.kind]) {
+        const source = draft.source ?? existing.source;
+        const alias = draft.alias ?? existing.alias;
+        byName.set(draft.name, {
+          ...draft,
+          ...(source === undefined ? {} : { source }),
+          ...(alias === undefined ? {} : { alias }),
+        });
+        continue;
+      }
+      if (existing.source === undefined && draft.source !== undefined) {
+        existing.source = draft.source;
+      }
+      if (existing.alias === undefined && draft.alias !== undefined) {
+        existing.alias = draft.alias;
+      }
+    }
+    const references = [...byName.values()];
+    references.sort(
+      (left, right) =>
+        KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind] || left.name.localeCompare(right.name),
+    );
+    return references.slice(0, limit);
+  }
+
+  get size(): number {
+    return this.drafts.length;
+  }
+}

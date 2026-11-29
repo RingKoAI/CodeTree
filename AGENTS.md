@@ -18,13 +18,17 @@ to `/`, `C:\`, or the user's home directory.
 
 ```bash
 node -v                                      # must be >= 20
-npx -y @ringko-ai/codetree --version         # 0.2.0 or newer
+npx -y @ringko-ai/codetree --version         # 0.5.0 or newer
 ```
 
-- `0.2.0+` exposes `outline`, `read_file`, `search`, `grep`.
-- `0.1.0` exposes only the first three (no `grep`). If the registry still serves
-  0.1.0, prefer a local checkout: `node <CODETREE_DIR>/dist/main.js` (run
-  `pnpm build` first), or pin `@ringko-ai/codetree@0.2.0` once published.
+- `0.5.0+` exposes `outline`, `read_file`, `search`, `grep`, `exports`,
+  `imports`, `usages`.
+- `0.4.0` adds `exports` and `imports`; `0.2.0` adds `grep`; `0.1.0` only has
+  the first three.
+- The npm registry may still serve an older release (0.3.0 at the time of
+  writing). When a tool is missing, prefer a local checkout
+  (`node <CODETREE_DIR>/dist/main.js`, run `pnpm build` first) or the 0.5.0
+  tarball until 0.5.0 is published.
 
 Smoke test before touching any config:
 
@@ -130,11 +134,11 @@ stdio→HTTP bridge in front of codetree and configure `httpUrl`.
 
 ## 4. Reload and verify
 
-Restart the client or run its MCP reload action, then check that all four tools
+Restart the client or run its MCP reload action, then check that all seven tools
 are listed:
 
 ```
-outline, read_file, search, grep
+outline, read_file, search, grep, exports, imports, usages
 ```
 
 Call `outline` on a small directory to confirm parsing:
@@ -143,8 +147,15 @@ Call `outline` on a small directory to confirm parsing:
 { "name": "outline", "arguments": { "path": "src", "depth": 2 } }
 ```
 
-If the client shows three tools, the registry still resolved 0.1.0 — switch to a
-local checkout or the 0.2.0 version.
+Then confirm the module tools: `exports` on a file, `imports` on a file with a
+dynamic import, and `usages` for a symbol that is called from another file:
+
+```json
+{ "name": "usages", "arguments": { "name": "startServer", "include_calls": true } }
+```
+
+If the client shows fewer than seven tools, the registry still resolved an older
+release — switch to a local checkout or the 0.5.0 tarball.
 
 ## 5. Report
 
@@ -160,6 +171,13 @@ the tool list. Mention that the server is read-only and confined to
   large files.
 - `search` for declarations (name/signature/doc). `grep` for text, with `-i`,
   `-w`, `-C`, `-l`, `-c`, `--include`, `--exclude`.
+- `exports` answers "what does this file or directory publish?" (`kinds` filters
+  classes, interfaces, functions, ...). `imports` answers "what does it depend
+  on?", with `dynamic: true` for runtime imports (`import()`, `require()`,
+  `Class.forName`, `dlopen`, ...) marked `dyn`.
+- `usages` is the reverse lookup: give a `name` (or `target` file) and get call
+  sites, imports and type references across the workspace; `include_calls` and
+  `include_imports` widen the result.
 - Everything is bounded (characters, entries, files, 20 s); truncation is
   reported, never silent.
 
@@ -171,7 +189,7 @@ the tool list. Mention that the server is read-only and confined to
 | `PATH_OUTSIDE_ROOT` | `CODETREE_ROOTS` does not contain the path; fix the root, not the path |
 | `missing grammars` | use `npx` (grammars ship in the package) or rebuild the checkout (`pnpm build`) |
 | Android Studio rejects the server | stdio is unsupported; use HTTP + bridge |
-| Only three tools | registry serves 0.1.0; use 0.2.0+ or the local build |
+| Fewer than seven tools | registry serves an older release; use 0.5.0+ or the local build |
 
 ## License
 

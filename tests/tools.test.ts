@@ -51,7 +51,7 @@ test('outline expands directories to the requested depth', async () => {
   const text = textOf(result);
   expect(text).toContain('com/');
   expect(text).toContain('OrderService.java');
-  expect(text).toContain('11 files');
+  expect(text).toContain('12 files');
 });
 
 test('read_file returns numbered lines inside the requested range', async () => {

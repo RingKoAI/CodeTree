@@ -12,11 +12,11 @@ import type { Node as SyntaxNode } from 'web-tree-sitter';
 import { LIMITS } from '../../../config.js';
 import type { Reference } from '../../../model/outline.js';
 import { Ast } from '../../ast.js';
-import { ReferenceSet, lastSegment } from '../../reference-set.js';
+import { ReferenceSet, lastSegment, literalValue } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 
 export function collectJavaReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
 
   const addType = (
@@ -95,6 +95,31 @@ export function collectJavaReferences(ast: Ast, context: ExtractContext): Refere
       }
       case 'object_creation_expression': {
         addType(ast.field(node, 'type'), 'new', ast.lineOf(node));
+        break;
+      }
+      case 'method_invocation': {
+        const nameNode = ast.field(node, 'name');
+        const name = nameNode?.text;
+        if (name !== undefined && name.length > 0) {
+          set.add({ kind: 'call', name, line: ast.lineOf(node) });
+        }
+        if (name === 'forName') {
+          const objectText = ast.text(ast.field(node, 'object')).trim();
+          if (objectText === 'Class' || objectText.endsWith('.Class')) {
+            const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
+            const first = args === undefined ? undefined : ast.kids(args)[0];
+            const source = literalValue(first);
+            if (source !== undefined) {
+              set.add({
+                kind: 'import',
+                name: lastSegment(source),
+                source,
+                line: ast.lineOf(node),
+                dynamic: true,
+              });
+            }
+          }
+        }
         break;
       }
       case 'catch_formal_parameter': {

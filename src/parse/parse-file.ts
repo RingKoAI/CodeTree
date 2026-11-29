@@ -26,7 +26,7 @@ export class OutlineService {
   }
 
   /** Outline one file, reusing the cache when the file is unchanged. */
-  async outline(realPath: string, language: LanguageId): Promise<FileOutline> {
+  async outline(realPath: string, language: LanguageId, detailed = false): Promise<FileOutline> {
     const definition = LANGUAGE_BY_ID[language];
     let stat: fs.Stats;
     try {
@@ -41,7 +41,7 @@ export class OutlineService {
       return this.failure(realPath, language, stat.size, `file is ${stat.size} bytes, above the ${this.maxFileBytes} byte limit`);
     }
 
-    const cached = this.cache.get(realPath, { mtimeMs: stat.mtimeMs, size: stat.size });
+    const cached = detailed ? undefined : this.cache.get(realPath, { mtimeMs: stat.mtimeMs, size: stat.size });
     if (cached !== undefined) {
       return cached;
     }
@@ -72,7 +72,7 @@ export class OutlineService {
 
     try {
       const started = Date.now();
-      const extraction = definition.extract({ tree, source: source.text, language });
+      const extraction = definition.extract({ tree, source: source.text, language, detailed });
       const syntaxErrors = countErrorNodes(tree.rootNode);
       const outline: FileOutline = {
         path: realPath,
@@ -87,7 +87,9 @@ export class OutlineService {
       debug(
         `parsed ${realPath} (${definition.label}, ${extraction.symbols.length} root symbols, ${extraction.references.length} references, ${syntaxErrors} errors) in ${Date.now() - started} ms`,
       );
-      this.cache.set(outline, { mtimeMs: source.mtimeMs, size: source.bytes });
+      if (!detailed) {
+        this.cache.set(outline, { mtimeMs: source.mtimeMs, size: source.bytes });
+      }
       return outline;
     } catch (error) {
       return this.failure(

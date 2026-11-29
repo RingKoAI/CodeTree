@@ -13,7 +13,7 @@ import { ReferenceSet, lastSegment } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 
 export function collectRustReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
   for (const node of ast.kids(context.tree.rootNode)) {
     visit(ast, node, set, language);
@@ -80,6 +80,25 @@ function visit(ast: Ast, node: SyntaxNode, set: ReferenceSet, language: ExtractC
     case 'static_item':
       set.addTypeNode(ast, ast.field(node, 'type'), 'type', ast.lineOf(node), language);
       break;
+    case 'call_expression': {
+      const fn = ast.field(node, 'function');
+      if (fn !== undefined) {
+        if (fn.type === 'identifier') {
+          set.add({ kind: 'call', name: fn.text, line: ast.lineOf(node) });
+        } else if (fn.type === 'scoped_identifier') {
+          const name = lastSegment(fn.text);
+          if (name.length > 0) {
+            set.add({ kind: 'call', name, line: ast.lineOf(node) });
+          }
+        } else if (fn.type === 'field_expression') {
+          const field = ast.field(fn, 'field');
+          if (field !== undefined) {
+            set.add({ kind: 'call', name: field.text, line: ast.lineOf(node) });
+          }
+        }
+      }
+      break;
+    }
     case 'struct_expression': {
       const name = ast.field(node, 'name');
       if (name !== undefined) {

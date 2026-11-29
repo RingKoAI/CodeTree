@@ -42,6 +42,8 @@ export interface ModuleLoadOptions {
   exclude?: string[];
   languages?: LanguageId[];
   symbols: boolean;
+  /** Keep every reference occurrence instead of one row per name (for `usages`). */
+  detailed?: boolean;
 }
 
 export async function loadModules(context: ToolContext, options: ModuleLoadOptions): Promise<ModuleLoad> {
@@ -69,7 +71,7 @@ export async function loadModules(context: ToolContext, options: ModuleLoadOptio
       language,
       bytes: stat.size,
     };
-    const outline = await context.service.outline(file.abs, language);
+    const outline = await context.service.outline(file.abs, language, options.detailed ?? false);
     return {
       root: resolved.root,
       displayRoot: resolved.display,
@@ -101,7 +103,7 @@ export async function loadModules(context: ToolContext, options: ModuleLoadOptio
       symbols: options.symbols,
       deadline,
     },
-    (file) => context.service.outline(file.abs, file.language),
+    (file) => context.service.outline(file.abs, file.language, options.detailed ?? false),
   );
 
   const files: ModuleFile[] = [];

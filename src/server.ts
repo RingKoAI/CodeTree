@@ -10,7 +10,7 @@ import { debug, warn } from './log.js';
 import type { ToolContext } from './tools/context.js';
 import { readFileInputSchema, runReadFile } from './tools/file.js';
 import { grepInputSchema, runGrep } from './tools/grep/index.js';
-import { exportsInputSchema, importsInputSchema, runExports, runImports } from './tools/modules/index.js';
+import { exportsInputSchema, importsInputSchema, runExports, runImports, runUsages, usagesInputSchema } from './tools/modules/index.js';
 import { outlineInputSchema, runOutline } from './tools/outline.js';
 import { errorResult } from './tools/result.js';
 import { runSearch, searchInputSchema } from './tools/search.js';
@@ -20,7 +20,7 @@ export async function serve(context: ToolContext): Promise<void> {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        'codetree renders source code as an implementation tree. Call "outline" first: each row is one class, function, method or field with its line range, visibility and a one-sentence purpose from the doc comment, and a single-file outline also lists the resolved references (imports, supertypes, field/parameter types). Use "exports" to list only the declarations a file or directory exposes, "imports" to list imports with their resolved targets, "read_file" with start_line/end_line to read one implementation, "search" to find a declaration, or "grep" to search text lines with grep-style flags.',
+        'codetree renders source code as an implementation tree. Call "outline" first: each row is one class, function, method or field with its line range, visibility and a one-sentence purpose from the doc comment, and a single-file outline also lists the resolved references (imports, supertypes, field/parameter types). Use "exports" to list only the declarations a file or directory exposes, "imports" to list imports with their resolved targets, "usages" to find where a symbol is referenced or called, "read_file" with start_line/end_line to read one implementation, "search" to find a declaration, or "grep" to search text lines with grep-style flags.',
     },
   );
 
@@ -119,13 +119,31 @@ export async function serve(context: ToolContext): Promise<void> {
     {
       title: 'Imports and targets',
       description:
-        'List what a file or directory imports, with the specifier as written and the workspace file it resolves to; external modules are marked. `export … from` statements are labelled `reexp`. Filters: resolved, external, include_reexports.',
+        'List what a file or directory imports, with the specifier as written and the workspace file it resolves to; external modules are marked. `export … from` statements are labelled `reexp`; runtime edges are labelled `dyn`. Filters: resolved, external, dynamic, include_reexports.',
       inputSchema: importsInputSchema,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async (args) => {
       try {
         return await runImports(context, args);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'usages',
+    {
+      title: 'Find usages',
+      description:
+        'Find references to a symbol name across the workspace: type positions resolved through the import table and workspace index, call sites matched by name, and optionally import statements. Use `target` to restrict resolved references to one file. Read-only and bounded by the same deadline as the other tools.',
+      inputSchema: usagesInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (args) => {
+      try {
+        return await runUsages(context, args);
       } catch (error) {
         return errorResult(error);
       }

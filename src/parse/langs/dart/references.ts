@@ -12,7 +12,7 @@ import { ReferenceSet } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 
 export function collectDartReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
   for (const node of ast.kids(context.tree.rootNode)) {
     visit(ast, node, set, language);

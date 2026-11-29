@@ -19,6 +19,7 @@ const KIND_LABEL: Record<ReferenceKind, string> = {
   return: 'ret',
   type: 'type',
   new: 'new',
+  call: 'call',
 };
 
 export interface ReferenceRenderOptions {

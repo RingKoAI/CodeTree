@@ -14,7 +14,7 @@ import type { ExtractContext } from '../../extract.js';
 const TYPE_NODES = new Set(['user_type', 'optional_type', 'array_type', 'dictionary_type', 'tuple_type', 'function_type']);
 
 export function collectSwiftReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
   for (const node of ast.kids(context.tree.rootNode)) {
     visit(ast, node, set, language);
@@ -62,12 +62,43 @@ function visit(ast: Ast, node: SyntaxNode, set: ReferenceSet, language: ExtractC
       }
       break;
     }
+    case 'call_expression': {
+      const callee = ast.kids(node)[0];
+      if (callee !== undefined) {
+        const name =
+          callee.type === 'simple_identifier'
+            ? callee.text
+            : callee.type === 'navigation_expression'
+              ? lastSimpleIdentifier(callee)
+              : undefined;
+        if (name !== undefined && name.length > 0) {
+          set.add({ kind: 'call', name, line: ast.lineOf(node) });
+        }
+      }
+      break;
+    }
     default:
       break;
   }
   for (const child of ast.kids(node)) {
     visit(ast, child, set, language);
   }
+}
+
+function lastSimpleIdentifier(node: SyntaxNode): string {
+  if (node.type === 'simple_identifier') {
+    return node.text;
+  }
+  let last = '';
+  for (const child of node.namedChildren) {
+    if (child !== null) {
+      const name = lastSimpleIdentifier(child);
+      if (name.length > 0) {
+        last = name;
+      }
+    }
+  }
+  return last;
 }
 
 function collectImport(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {

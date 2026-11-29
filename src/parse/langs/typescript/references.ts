@@ -15,7 +15,7 @@ import { ReferenceSet, builtinTypes, lastSegment, literalValue } from '../../ref
 import type { ExtractContext } from '../../extract.js';
 
 export function collectTypescriptReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
   const skip = builtinTypes(language);
 
@@ -132,14 +132,43 @@ export function collectTypescriptReferences(ast: Ast, context: ExtractContext): 
 
   const addRequire = (node: SyntaxNode): void => {
     const fn = ast.field(node, 'function');
-    if (fn === undefined || fn.text !== 'require') {
+    if (fn === undefined) {
+      return;
+    }
+    if (fn.type === 'import' || fn.text === 'import') {
+      const args = ast.child(node, 'arguments');
+      const first = args === undefined ? undefined : ast.kids(args)[0];
+      const source = first === undefined ? undefined : literalValue(first);
+      if (source !== undefined) {
+        set.add({ kind: 'import', name: moduleName(source), source, line: ast.lineOf(node), dynamic: true });
+      }
+      return;
+    }
+    if (fn.text !== 'require') {
       return;
     }
     const args = ast.child(node, 'arguments');
     const first = args === undefined ? undefined : ast.kids(args)[0];
     const source = first === undefined ? undefined : literalValue(first);
     if (source !== undefined) {
-      set.add({ kind: 'require', name: lastSegment(source), source, line: ast.lineOf(node) });
+      set.add({ kind: 'require', name: moduleName(source), source, line: ast.lineOf(node), dynamic: true });
+    }
+  };
+
+  const addCall = (node: SyntaxNode): void => {
+    const fn = ast.field(node, 'function');
+    if (fn === undefined || fn.text === 'require' || fn.text === 'import' || fn.type === 'import') {
+      return;
+    }
+    if (fn.type === 'identifier') {
+      set.add({ kind: 'call', name: fn.text, line: ast.lineOf(node) });
+      return;
+    }
+    if (fn.type === 'member_expression') {
+      const property = ast.field(fn, 'property');
+      if (property !== undefined) {
+        set.add({ kind: 'call', name: property.text, line: ast.lineOf(node) });
+      }
     }
   };
 
@@ -192,6 +221,7 @@ export function collectTypescriptReferences(ast: Ast, context: ExtractContext): 
         break;
       case 'call_expression':
         addRequire(node);
+        addCall(node);
         break;
       case 'type_annotation':
         addAnnotation(node);
@@ -206,4 +236,10 @@ export function collectTypescriptReferences(ast: Ast, context: ExtractContext): 
   visit(context.tree.rootNode);
 
   return set.finish(LIMITS.maxReferences);
+}
+
+/** Module name without a path extension; dynamic imports have no local binding. */
+function moduleName(source: string): string {
+  const base = source.split('/').pop() ?? source;
+  return base.replace(/\.[^.]+$/u, '');
 }

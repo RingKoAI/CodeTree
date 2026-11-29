@@ -8,11 +8,11 @@ import type { Node as SyntaxNode } from 'web-tree-sitter';
 import { LIMITS } from '../../../config.js';
 import type { Reference } from '../../../model/outline.js';
 import { Ast } from '../../ast.js';
-import { ReferenceSet, lastSegment } from '../../reference-set.js';
+import { ReferenceSet, lastSegment, literalValue } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 
 export function collectCppReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
   visit(ast, context.tree.rootNode, set, language);
   return set.finish(LIMITS.maxReferences);
@@ -56,6 +56,38 @@ function visit(ast: Ast, node: SyntaxNode, set: ReferenceSet, language: ExtractC
       const typeNode = ast.field(node, 'type');
       if (typeNode !== undefined) {
         set.addTypeNode(ast, typeNode, 'new', ast.lineOf(node), language);
+      }
+      break;
+    }
+    case 'call_expression': {
+      const fn = ast.field(node, 'function');
+      if (fn !== undefined) {
+        const name =
+          fn.type === 'identifier' || fn.type === 'field_identifier'
+            ? fn.text
+            : fn.type === 'field_expression'
+              ? ast.field(fn, 'field')?.text
+              : fn.type === 'qualified_identifier'
+                ? lastSegment(fn.text)
+                : undefined;
+        if (name !== undefined && name.length > 0) {
+          set.add({ kind: 'call', name, line: ast.lineOf(node) });
+        }
+        if (name === 'dlopen' || name === 'LoadLibraryA' || name === 'LoadLibraryW') {
+          const args = ast.field(node, 'arguments') ?? ast.child(node, 'argument_list');
+          const first = args === undefined ? undefined : ast.kids(args)[0];
+          const source = literalValue(first);
+          if (source !== undefined) {
+            set.add({
+              kind: 'import',
+              name: source.split('/').pop() ?? source,
+              source,
+              line: ast.lineOf(node),
+              external: true,
+              dynamic: true,
+            });
+          }
+        }
       }
       break;
     }

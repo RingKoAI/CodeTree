@@ -75,7 +75,8 @@ export type ReferenceKind =
   | 'param'
   | 'return'
   | 'type'
-  | 'new';
+  | 'new'
+  | 'call';
 
 export interface Reference {
   kind: ReferenceKind;
@@ -91,6 +92,8 @@ export interface Reference {
   path?: string;
   /** True when the target is outside the workspace (JDK, Kotlin stdlib, node_modules). */
   external?: boolean;
+  /** True for runtime/dynamic edges: `import()`, `require()`, `Class.forName`, `importlib`. */
+  dynamic?: boolean;
 }
 
 export interface SymbolNode {

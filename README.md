@@ -47,7 +47,7 @@ and what it depends on.
 Give this to your agent:
 
 ```text
-Set up codetree for this project: follow AGENTS.md, verify the MCP server, add it to my client with CODETREE_ROOTS set to the project root, reload, and confirm the outline, read_file, search and grep tools.
+Set up codetree for this project: follow AGENTS.md, verify the MCP server, add it to my client with CODETREE_ROOTS set to the project root, reload, and confirm the outline, read_file, search, grep, exports, imports and usages tools.
 ```
 
 Or run it yourself:
@@ -130,10 +130,31 @@ src/domain.ts
   `languages`, `kinds`, `max_chars`.
 - `imports` reuses the extractor references and `ProjectIndex`, so it reports
   the specifier exactly as written plus the workspace target. Filters:
-  `resolved` (true/false), `external` (true/false), `include_reexports`
-  (default true).
+  `resolved` (true/false), `external` (true/false), `dynamic` (true/false),
+  `include_reexports` (default true). Runtime edges (`import()`, `require()`,
+  `Class.forName`, `importlib.import_module`, `__import__`) are labelled `dyn`.
 - Both are read-only and share the same character budget and 20-second deadline
   as the other tools.
+
+## Usages
+
+`usages` is the reverse lookup: who references or calls this name?
+
+```text
+usages "save"  (1 file · 1 reference)
+src/service.ts
+  :17  call  return this.repo.save(validator.check(cart) as Order);
+```
+
+- Type positions (`field`, `param`, `ret`, `new`, `extends`, `implements`) are
+  resolved through the file's import table and the workspace index; pass
+  `target` to keep only references resolving to one file.
+- Call sites are collected by the extractors and matched by name. Receiver types
+  are not inferred, so `save` matches every `x.save(...)` in scope; this is a
+  usage finder, not a compiler-grade call graph.
+- `include_calls` (default true), `include_imports` (default false), plus the
+  same `path`, `depth`, `include`, `exclude`, `languages` and `max_chars`
+  controls as the other module tools.
 
 ## MCP server
 
@@ -158,7 +179,8 @@ codetree is a stdio MCP server. Any MCP client that supports stdio can launch it
 | `search` | Find declarations by name, signature or documentation (default), or search source text lines. |
 | `grep` | grep-style text search: literal or regex, case sensitivity, whole words, context lines, counts, files-with-matches. |
 | `exports` | List only the declarations a file or directory exposes, with line, kind, name, signature and purpose. |
-| `imports` | List imports with the specifier as written and the resolved workspace target; `export … from` rows are `reexp`. |
+| `imports` | List imports with the specifier as written and the resolved workspace target; `export … from` rows are `reexp`, runtime edges are `dyn`. |
+| `usages` | Find where a symbol name is referenced or called across the workspace; `target` restricts resolved references to one file. |
 
 Common `outline` parameters: `path`, `depth`, `docs`, `kinds`, `languages`,
 `max_entries`, `max_chars`, `references` (single-file reference tree).

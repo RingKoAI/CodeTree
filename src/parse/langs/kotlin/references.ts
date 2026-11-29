@@ -11,12 +11,12 @@ import type { Node as SyntaxNode } from 'web-tree-sitter';
 import { LIMITS } from '../../../config.js';
 import type { Reference, ReferenceKind } from '../../../model/outline.js';
 import { Ast } from '../../ast.js';
-import { ReferenceSet, lastSegment } from '../../reference-set.js';
+import { ReferenceSet, lastSegment, literalValue } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 import { kotlinTypeOf } from './symbols.js';
 
 export function collectKotlinReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
 
   const addTypes = (
@@ -93,6 +93,27 @@ export function collectKotlinReferences(ast: Ast, context: ExtractContext): Refe
         addTypes(type, insideClass(node) ? 'field' : 'type', ast.lineOf(node));
         break;
       }
+      case 'call_expression': {
+        const callee = ast.kids(node)[0];
+        const name = callee === undefined ? '' : lastSimpleIdentifier(callee);
+        if (name.length > 0) {
+          set.add({ kind: 'call', name, line: ast.lineOf(node) });
+        }
+        if (name === 'forName' && /\bClass\s*\.\s*forName/u.test(node.text)) {
+          const literal = firstStringLiteral(ast, node);
+          const source = literalValue(literal);
+          if (source !== undefined) {
+            set.add({
+              kind: 'import',
+              name: lastSegment(source),
+              source,
+              line: ast.lineOf(node),
+              dynamic: true,
+            });
+          }
+        }
+        break;
+      }
       default:
         break;
     }
@@ -103,4 +124,33 @@ export function collectKotlinReferences(ast: Ast, context: ExtractContext): Refe
   visit(context.tree.rootNode);
 
   return set.finish(LIMITS.maxReferences);
+}
+
+function lastSimpleIdentifier(node: SyntaxNode): string {
+  if (node.type === 'simple_identifier') {
+    return node.text;
+  }
+  let last = '';
+  for (const child of node.namedChildren) {
+    if (child !== null) {
+      const name = lastSimpleIdentifier(child);
+      if (name.length > 0) {
+        last = name;
+      }
+    }
+  }
+  return last;
+}
+
+function firstStringLiteral(ast: Ast, node: SyntaxNode): SyntaxNode | undefined {
+  if (node.type === 'string_literal') {
+    return node;
+  }
+  for (const child of ast.kids(node)) {
+    const found = firstStringLiteral(ast, child);
+    if (found !== undefined) {
+      return found;
+    }
+  }
+  return undefined;
 }

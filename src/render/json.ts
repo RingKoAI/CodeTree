@@ -58,6 +58,7 @@ function collectFiles(node: CollectedDir, out: unknown[], options: JsonRenderOpt
 }
 
 function fileJson(file: CollectedFile, options: JsonRenderOptions): unknown {
+  const references = options.referencesByFile?.get(file.file.abs) ?? file.outline.references;
   return {
     path: file.file.rel,
     language: file.outline.language,
@@ -65,7 +66,7 @@ function fileJson(file: CollectedFile, options: JsonRenderOptions): unknown {
     bytes: file.outline.bytes,
     ...(file.outline.error === undefined ? {} : { error: file.outline.error }),
     symbols: file.symbols.map(symbolJson),
-    references: options.referencesByFile?.get(file.file.abs) ?? file.outline.references,
+    references: references.filter((reference) => reference.kind !== 'call'),
   };
 }
 

@@ -7,11 +7,11 @@ import type { Node as SyntaxNode } from 'web-tree-sitter';
 import { LIMITS } from '../../../config.js';
 import type { Reference } from '../../../model/outline.js';
 import { Ast } from '../../ast.js';
-import { ReferenceSet, lastSegment } from '../../reference-set.js';
+import { ReferenceSet, lastSegment, literalValue } from '../../reference-set.js';
 import type { ExtractContext } from '../../extract.js';
 
 export function collectPythonReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
+  const set = new ReferenceSet(context.detailed);
   const language = context.language;
 
   const addImport = (node: SyntaxNode, source: string | undefined): void => {
@@ -87,6 +87,10 @@ export function collectPythonReferences(ast: Ast, context: ExtractContext): Refe
         addType(ast.field(node, 'type'), 'type', ast.lineOf(node));
         break;
       }
+      case 'call': {
+        collectCall(ast, node, set);
+        break;
+      }
       default:
         break;
     }
@@ -97,4 +101,32 @@ export function collectPythonReferences(ast: Ast, context: ExtractContext): Refe
   visit(context.tree.rootNode);
 
   return set.finish(LIMITS.maxReferences);
+}
+
+function collectCall(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {
+  const fn = ast.field(node, 'function');
+  if (fn === undefined) {
+    return;
+  }
+  const fnText = ast.text(fn).replace(/\s+/gu, '');
+  const dynamic = fnText === '__import__' || fnText.endsWith('import_module') || fnText.endsWith('import_module_from_path');
+  if (dynamic) {
+    const args = ast.child(node, 'argument_list');
+    const first = args === undefined ? undefined : ast.kids(args)[0];
+    const source = literalValue(first);
+    if (source !== undefined) {
+      set.add({
+        kind: 'import',
+        name: lastSegment(source),
+        source,
+        line: ast.lineOf(node),
+        dynamic: true,
+      });
+    }
+    return;
+  }
+  const name = fn.type === 'attribute' ? ast.field(fn, 'attribute')?.text : fn.text;
+  if (name !== undefined && name.length > 0) {
+    set.add({ kind: 'call', name, line: ast.lineOf(node) });
+  }
 }

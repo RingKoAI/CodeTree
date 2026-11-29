@@ -13,6 +13,8 @@ export interface ExtractContext {
   source: string;
   tree: Tree;
   language: LanguageId;
+  /** Keep every reference occurrence instead of one strongest row per name. */
+  detailed?: boolean;
 }
 
 export interface ExtractionResult {

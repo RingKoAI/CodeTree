@@ -175,10 +175,11 @@ export async function runOutline(context: ToolContext, args: OutlineArgs) {
   let references: Reference[] | undefined;
   if (resolved.kind === 'file' && args.references !== false) {
     const collectedFile = collected.root.files[0];
-    if (collectedFile !== undefined && collectedFile.outline.references.length > 0) {
+    const baseReferences = collectedFile?.outline.references.filter((reference) => reference.kind !== 'call') ?? [];
+    if (collectedFile !== undefined && baseReferences.length > 0) {
       const index = ProjectIndex.build(resolved.root);
       references = resolveFileReferences(
-        collectedFile.outline.references,
+        baseReferences,
         resolved.real,
         collectedFile.outline.language,
         resolved.root,

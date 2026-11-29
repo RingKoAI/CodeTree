@@ -4,6 +4,14 @@
 
 import { runExports } from './exports.js';
 import { runImports } from './imports.js';
+import { runUsages } from './usages.js';
 
-export { exportsInputSchema, importsInputSchema, type ExportsArgs, type ImportsArgs } from './schema.js';
-export { runExports, runImports };
+export {
+  exportsInputSchema,
+  importsInputSchema,
+  usagesInputSchema,
+  type ExportsArgs,
+  type ImportsArgs,
+  type UsagesArgs,
+} from './schema.js';
+export { runExports, runImports, runUsages };

@@ -42,7 +42,7 @@ codetree 用一棵紧凑的树回答三件事：有什么、每个实现做什�
 把下面这段交给你的 Agent：
 
 ```text
-为这个项目配置 codetree：按 AGENTS.md 操作，验证 MCP server，把它加入我的客户端，CODETREE_ROOTS 设为本项目根目录，重载后确认 outline、read_file、search、grep 四个工具可用。
+为这个项目配置 codetree：按 AGENTS.md 操作，验证 MCP server，把它加入我的客户端，CODETREE_ROOTS 设为本项目根目录，重载后确认 outline、read_file、search、grep、exports、imports、usages 工具可用。
 ```
 
 或者自己跑：
@@ -120,8 +120,27 @@ src/domain.ts
   `languages`、`kinds`、`max_chars`。
 - `imports` 复用抽取器的 references 和 `ProjectIndex`，输出原始 specifier 和
   解析到的目标文件。过滤参数：`resolved`（true/false）、`external`（true/false）、
-  `include_reexports`（默认 true）。
+  `dynamic`（true/false）、`include_reexports`（默认 true）。运行时依赖
+  （`import()`、`require()`、`Class.forName`、`importlib.import_module`、`__import__`）
+  标为 `dyn`。
 - 两者都只读，与其它工具共用字符预算和 20 秒时间预算。
+
+## 反向引用
+
+`usages` 回答“谁用了这个符号”：
+
+```text
+usages "save"  (1 file · 1 reference)
+src/service.ts
+  :17  call  return this.repo.save(validator.check(cart) as Order);
+```
+
+- 类型位置（`field`、`param`、`ret`、`new`、`extends`、`implements`）通过导入表和
+  工作区索引解析；用 `target` 可以把结果限制到某个文件。
+- 调用点由抽取器收集、按名字匹配；不推断接收者类型，所以 `save` 会匹配所有
+  `x.save(...)`。这是使用点查找，不是编译器级调用图。
+- 支持 `include_calls`（默认 true）、`include_imports`（默认 false），以及
+  `path`、`depth`、`include`、`exclude`、`languages`、`max_chars`。
 
 ## MCP 服务
 
@@ -146,7 +165,8 @@ codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可
 | `search` | 按名称/签名/文档查声明（默认），或按文本查源码行。 |
 | `grep` | grep 风格文本搜索：字面量/正则、大小写、整词、上下文行、计数、只列文件名。 |
 | `exports` | 只列文件或目录导出的顶层声明：行号、kind、名称、签名、用途。 |
-| `imports` | 列导入的原始 specifier 与解析到的目标文件；`export … from` 标为 `reexp`。 |
+| `imports` | 列导入的原始 specifier 与解析到的目标文件；`export … from` 标为 `reexp`，运行时依赖标为 `dyn`。 |
+| `usages` | 反向查找符号名在哪些文件被引用或调用；`target` 可把解析结果限制到某个文件。 |
 
 `outline` 常用参数：`path`、`depth`、`docs`、`kinds`、`languages`、`max_entries`、
 `max_chars`、`references`（单文件引用树）。

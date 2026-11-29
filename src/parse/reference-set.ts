@@ -19,6 +19,8 @@ export interface ReferenceDraft {
   line: number;
   /** True when the target is known to be outside the workspace (system header). */
   external?: boolean;
+  /** True for runtime/dynamic edges (`import()`, `require()`, `Class.forName`). */
+  dynamic?: boolean;
 }
 
 const KIND_PRIORITY: Record<ReferenceKind, number> = {
@@ -31,6 +33,7 @@ const KIND_PRIORITY: Record<ReferenceKind, number> = {
   param: 6,
   return: 7,
   type: 8,
+  call: 9,
 };
 
 /** Types that are language built-ins and never worth a row. */
@@ -423,6 +426,11 @@ export function typeNames(ast: Ast, node: SyntaxNode | null | undefined, languag
 /** Collects drafts and collapses duplicates in one pass at the end. */
 export class ReferenceSet {
   private readonly drafts: ReferenceDraft[] = [];
+  private readonly detailed: boolean;
+
+  constructor(detailed = false) {
+    this.detailed = detailed;
+  }
 
   add(draft: ReferenceDraft): void {
     if (draft.name.length > 0) {
@@ -437,6 +445,25 @@ export class ReferenceSet {
   }
 
   finish(limit: number): Reference[] {
+    if (this.detailed) {
+      const seen = new Set<string>();
+      const references: Reference[] = [];
+      for (const draft of this.drafts) {
+        const key = `${draft.kind}\u0000${draft.name}\u0000${draft.line}\u0000${draft.source ?? ''}\u0000${draft.alias ?? ''}`;
+        if (seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        references.push({ ...draft });
+      }
+      references.sort(
+        (left, right) =>
+          left.line - right.line ||
+          KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind] ||
+          left.name.localeCompare(right.name),
+      );
+      return references.slice(0, limit);
+    }
     const byName = new Map<string, Reference>();
     for (const draft of this.drafts) {
       const existing = byName.get(draft.name);
@@ -462,6 +489,9 @@ export class ReferenceSet {
       }
       if (existing.external !== true && draft.external === true) {
         existing.external = true;
+      }
+      if (existing.dynamic !== true && draft.dynamic === true) {
+        existing.dynamic = true;
       }
     }
     const references = [...byName.values()];

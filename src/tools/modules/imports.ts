@@ -25,6 +25,7 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
     ...(args.exclude === undefined ? {} : { exclude: args.exclude }),
     ...(args.languages === undefined ? {} : { languages: args.languages }),
     symbols: false,
+    detailed: true,
   });
 
   const index = ProjectIndex.build(loaded.root);
@@ -60,6 +61,12 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
         continue;
       }
       if (args.external === false && reference.external === true) {
+        continue;
+      }
+      if (args.dynamic === true && reference.dynamic !== true) {
+        continue;
+      }
+      if (args.dynamic === false && reference.dynamic === true) {
         continue;
       }
       rows.push({ reference, reexport });
@@ -123,7 +130,7 @@ interface ImportRow {
 
 function formatRow(row: ImportRow): string {
   const { reference } = row;
-  const label = row.reexport ? 'reexp' : reference.kind === 'require' ? 'req' : 'imp';
+  const label = reference.dynamic === true ? 'dyn' : row.reexport ? 'reexp' : reference.kind === 'require' ? 'req' : 'imp';
   const source = reference.source === undefined ? '(no specifier)' : `"${truncate(escapeForDisplay(reference.source), 120)}"`;
   const alias =
     reference.alias !== undefined && reference.alias !== reference.name

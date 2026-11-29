@@ -12,7 +12,7 @@ requested path
             -> references (Reference drafts, names as written)
   -> refs.project-index              workspace index, resolves paths
   -> render.{tree,json,references}   budgeted text or machine-readable output
-  -> tools.{outline,file,search,grep,exports,imports}  MCP result (text block) or structured error
+  -> tools.{outline,file,search,grep,exports,imports,usages}  MCP result (text block) or structured error
 ```
 
 ## Modules
@@ -20,7 +20,7 @@ requested path
 | Path | Responsibility |
 |------|----------------|
 | `src/main.ts` | Entry point: parse arguments, build the context, dispatch to CLI or server. |
-| `src/server.ts` | MCP server registration (outline, read_file, search, grep) and stdio transport. |
+| `src/server.ts` | MCP server registration (outline, read_file, search, grep, exports, imports, usages) and stdio transport. |
 | `src/cli/options.ts` | Argument schema, help text, environment defaults, grep flags. |
 | `src/cli/context.ts` | Tool context construction and default root selection. |
 | `src/cli/commands.ts` | One-shot `--print` and `grep` commands. |
@@ -46,10 +46,11 @@ requested path
 | `src/tools/grep/schema.ts` | Grep argument schema shared by the MCP tool and CLI. |
 | `src/tools/grep/walker.ts` | Bounded text-file walker (READMEs, configs and source files). |
 | `src/tools/grep/matcher.ts` | Pattern compilation and invalid-regex errors. |
-| `src/tools/modules/index.ts` | `exports` and `imports` entry points. |
+| `src/tools/modules/index.ts` | `exports`, `imports` and `usages` entry points. |
 | `src/tools/modules/target.ts` | Shared bounded file/outline loading for module queries. |
 | `src/tools/modules/exports.ts` | Top-level exported declarations only. |
-| `src/tools/modules/imports.ts` | Imports with resolved targets, `reexp` detection and filters. |
+| `src/tools/modules/imports.ts` | Imports with resolved targets, `reexp`/`dyn` labels and filters. |
+| `src/tools/modules/usages.ts` | Reverse lookup: resolved type positions and name-matched call sites. |
 | `src/util/paths.ts` | Realpath canonicalisation, root containment, root-relative fallback. |
 | `src/util/fs.ts` | Size and binary checks for source reads. |
 | `src/util/text.ts` | Whitespace, truncation, doc summarisation, line counting. |

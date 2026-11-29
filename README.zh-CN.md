@@ -7,8 +7,8 @@
 树的形式列出来，并标明解析到的文件。
 
 只读；用 tree-sitter 解析源码，不依赖编译器或 language server；支持 TypeScript、TSX、
-JavaScript、Python、Java、Kotlin。另有一个 grep 模式，补齐读代码的另一半：按文本行搜索，
-参数与 grep 对齐。
+JavaScript/JSX、Python、Java、Kotlin、Go、Rust、C、C++、Dart、Swift。另有一个 grep 模式，
+补齐读代码的另一半：按文本行搜索，参数与 grep 对齐。
 
 ```
 src/main/java/com/acme/order/
@@ -132,16 +132,34 @@ codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可
 | Java | `com.acme.repo.OrderRepo` | 先按模块的 `src/main/java` 布局探测，再查工作区索引 |
 | Kotlin | `com.acme.repo.OrderRepo` | 同样的探测方式；父类/接口来自 `:` 列表 |
 | Python | `from app.models import Order` | 模块路径，按根目录与 `src/` 查找 |
+| Go | `example.com/acme/repo` | 按 `go.mod` 的 module 路径，再按 root 下的路径后缀；标准库标记 external |
+| Rust | `crate::repo::Order` | `src/repo.rs` 或 `src/repo/mod.rs`；`std::` 标记 external |
+| C / C++ | `#include "order.h"` | 依次查文件目录、`include/`、`src/`、root；`<...>` 标记 external |
+| Dart | `package:acme/models.dart` | `lib/models.dart`（再查 `lib/src/`）；`dart:` 标记 external |
+| Swift | `import AcmeCore` | `Sources/AcmeCore/` 或 `AcmeCore.swift`；系统模块标记 external |
 
 非导入引用（`extends`、`implements`、`field`、`param`、`ret`、`new`、`type`）先匹配
 同文件导入表，再匹配同目录文件和工作区索引。简单名冲突时优先同包；解析不到就只打印
 名字，不猜路径。
 
 ## 支持的语言
- 
-`typescript`（`.ts`、`.mts`、`.cts`）、`tsx`（`.tsx`、`.jsx`）、`javascript`
-（`.js`、`.mjs`、`.cjs`）、`python`（`.py`、`.pyi`）、`java`（`.java`）、`kotlin`
-（`.kt`、`.kts`），语法文件随包内置。
+
+| Language id | 扩展名 |
+|-------------|--------|
+| `typescript` | `.ts`、`.mts`、`.cts`、`.d.ts` |
+| `tsx` | `.tsx` |
+| `javascript` | `.js`、`.mjs`、`.cjs`、`.jsx` |
+| `python` | `.py`、`.pyw`、`.py3`、`.pyi` |
+| `java` | `.java` |
+| `kotlin` | `.kt`、`.kts` |
+| `go` | `.go` |
+| `rust` | `.rs` |
+| `c` | `.c`、`.h` |
+| `cpp` | `.cpp`、`.cxx`、`.cc`、`.c++`、`.hpp`、`.hxx`、`.hh`、`.h++` |
+| `dart` | `.dart` |
+| `swift` | `.swift` |
+
+所有语法文件都是随包内置的 WASM，不需要安装编译器或 language server。
 
 ## 已知限制
 

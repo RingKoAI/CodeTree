@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { ToolError } from '../src/errors.js';
-import { runGrep } from '../src/tools/grep.js';
+import { runGrep } from '../src/tools/grep/index.js';
 import { toolContextFor } from './helpers.js';
 
 function textOf(result: Awaited<ReturnType<typeof runGrep>>): string {

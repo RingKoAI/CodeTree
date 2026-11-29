@@ -17,6 +17,8 @@ export interface ReferenceDraft {
   source?: string;
   alias?: string;
   line: number;
+  /** True when the target is known to be outside the workspace (system header). */
+  external?: boolean;
 }
 
 const KIND_PRIORITY: Record<ReferenceKind, number> = {
@@ -132,6 +134,207 @@ const BUILTIN_TYPES: Record<LanguageId, readonly string[]> = {
     'Sequence',
     'Iterable',
   ],
+  go: [
+    'bool',
+    'byte',
+    'complex64',
+    'complex128',
+    'error',
+    'float32',
+    'float64',
+    'int',
+    'int8',
+    'int16',
+    'int32',
+    'int64',
+    'rune',
+    'string',
+    'uint',
+    'uint8',
+    'uint16',
+    'uint32',
+    'uint64',
+    'uintptr',
+    'any',
+    'comparable',
+  ],
+  rust: [
+    'i8',
+    'i16',
+    'i32',
+    'i64',
+    'i128',
+    'isize',
+    'u8',
+    'u16',
+    'u32',
+    'u64',
+    'u128',
+    'usize',
+    'f32',
+    'f64',
+    'bool',
+    'char',
+    'str',
+    'String',
+    'Vec',
+    'Option',
+    'Result',
+    'Box',
+    'Rc',
+    'Arc',
+    'HashMap',
+    'BTreeMap',
+    'HashSet',
+    'BTreeSet',
+    'VecDeque',
+    'Cow',
+    'Path',
+    'PathBuf',
+    'Duration',
+    'Cell',
+    'RefCell',
+    'Mutex',
+    'RwLock',
+    'Iterator',
+    'IntoIterator',
+    'Debug',
+    'Clone',
+    'Copy',
+    'Default',
+    'PartialEq',
+    'Eq',
+    'Hash',
+    'Ord',
+    'PartialOrd',
+    'Send',
+    'Sync',
+    'Sized',
+    'ToString',
+    'From',
+    'Into',
+    'TryFrom',
+    'TryInto',
+    'Error',
+    'Self',
+  ],
+  c: [
+    'void',
+    'char',
+    'short',
+    'int',
+    'long',
+    'float',
+    'double',
+    'signed',
+    'unsigned',
+    '_Bool',
+    'bool',
+    'size_t',
+    'ssize_t',
+    'ptrdiff_t',
+    'int8_t',
+    'int16_t',
+    'int32_t',
+    'int64_t',
+    'uint8_t',
+    'uint16_t',
+    'uint32_t',
+    'uint64_t',
+    'FILE',
+  ],
+  cpp: [
+    'void',
+    'char',
+    'short',
+    'int',
+    'long',
+    'float',
+    'double',
+    'signed',
+    'unsigned',
+    'bool',
+    'size_t',
+    'ptrdiff_t',
+    'int8_t',
+    'int16_t',
+    'int32_t',
+    'int64_t',
+    'uint8_t',
+    'uint16_t',
+    'uint32_t',
+    'uint64_t',
+    'string',
+    'vector',
+    'map',
+    'unordered_map',
+    'set',
+    'unordered_set',
+    'pair',
+    'tuple',
+    'optional',
+    'unique_ptr',
+    'shared_ptr',
+    'weak_ptr',
+  ],
+  dart: [
+    'int',
+    'double',
+    'num',
+    'String',
+    'bool',
+    'dynamic',
+    'void',
+    'Object',
+    'List',
+    'Map',
+    'Set',
+    'Future',
+    'Stream',
+    'Iterable',
+    'Duration',
+    'DateTime',
+    'Uri',
+    'Error',
+    'Exception',
+    'Never',
+    'Null',
+    'Function',
+    'Comparable',
+  ],
+  swift: [
+    'Int',
+    'Int8',
+    'Int16',
+    'Int32',
+    'Int64',
+    'UInt',
+    'UInt8',
+    'UInt16',
+    'UInt32',
+    'UInt64',
+    'Double',
+    'Float',
+    'Bool',
+    'String',
+    'Character',
+    'Array',
+    'Dictionary',
+    'Set',
+    'Optional',
+    'Any',
+    'AnyObject',
+    'Void',
+    'Error',
+    'Result',
+    'Task',
+    'Range',
+    'ClosedRange',
+    'Codable',
+    'Equatable',
+    'Hashable',
+    'Identifiable',
+  ],
 };
 
 const BUILTIN_SETS = new Map<LanguageId, ReadonlySet<string>>();
@@ -186,14 +389,23 @@ export function typeNames(ast: Ast, node: SyntaxNode | null | undefined, languag
       current.type === 'simple_identifier'
     ) {
       const name = current.text;
-      if (name.length > 0 && !skip.has(name) && !seen.has(name)) {
+      if (
+        name.length > 0 &&
+        name !== '_' &&
+        name !== 'Self' &&
+        name !== 'self' &&
+        name !== 'super' &&
+        name !== 'crate' &&
+        !skip.has(name) &&
+        !seen.has(name)
+      ) {
         seen.add(name);
         names.push(name);
       }
       return;
     }
     if (current.type === 'scoped_type_identifier' || current.type === 'scoped_identifier') {
-      const name = current.text.split('.').pop() ?? '';
+      const name = current.text.split(/::|\./u).pop() ?? '';
       if (name.length > 0 && !skip.has(name) && !seen.has(name)) {
         seen.add(name);
         names.push(name);
@@ -247,6 +459,9 @@ export class ReferenceSet {
       }
       if (existing.alias === undefined && draft.alias !== undefined) {
         existing.alias = draft.alias;
+      }
+      if (existing.external !== true && draft.external === true) {
+        existing.external = true;
       }
     }
     const references = [...byName.values()];

@@ -8,9 +8,9 @@ import { z } from 'zod';
 
 import { DEFAULT_EXCLUDES, LIMITS } from '../config.js';
 import { ToolError } from '../errors.js';
-import { ALL_SYMBOL_KINDS, type LanguageId, type Reference, type SymbolKind, type SymbolNode } from '../model/outline.js';
+import { ALL_SYMBOL_KINDS, LANGUAGE_IDS, type LanguageId, type Reference, type SymbolKind, type SymbolNode } from '../model/outline.js';
 import { languageForFile, supportedExtensions } from '../parse/registry.js';
-import { ProjectIndex, resolveFileReferences } from '../refs/project-index.js';
+import { ProjectIndex, resolveFileReferences } from '../refs/project-index/index.js';
 import { collectOutlines } from '../render/collect.js';
 import { renderJson } from '../render/json.js';
 import { renderTree } from '../render/tree.js';
@@ -19,7 +19,7 @@ import { displayPath, resolveRequestedPath } from '../util/paths.js';
 import type { ToolContext } from './context.js';
 import { textResult } from './result.js';
 
-const LANGUAGE_VALUES = ['typescript', 'tsx', 'javascript', 'python', 'java', 'kotlin'] as const;
+const LANGUAGE_VALUES = LANGUAGE_IDS;
 
 const symbolKindSchema = z.enum(ALL_SYMBOL_KINDS as unknown as [SymbolKind, ...SymbolKind[]]);
 
@@ -215,9 +215,12 @@ export async function runOutline(context: ToolContext, args: OutlineArgs) {
 /** Names declared in the file, used to resolve self-references. */
 function collectDeclaredNames(symbols: readonly SymbolNode[]): Set<string> {
   const names = new Set<string>();
+  const memberKinds = new Set(['method', 'constructor', 'getter', 'setter', 'property', 'field']);
   const visit = (nodes: readonly SymbolNode[]): void => {
     for (const node of nodes) {
-      names.add(node.name);
+      if (!memberKinds.has(node.kind) && node.synthetic !== true) {
+        names.add(node.name);
+      }
       if (node.children !== undefined) {
         visit(node.children);
       }

@@ -93,6 +93,12 @@ export const REQUIRED_GRAMMARS: readonly string[] = [
   'tree-sitter-python.wasm',
   'tree-sitter-java.wasm',
   'tree-sitter-kotlin.wasm',
+  'tree-sitter-go.wasm',
+  'tree-sitter-rust.wasm',
+  'tree-sitter-c.wasm',
+  'tree-sitter-cpp.wasm',
+  'tree-sitter-dart.wasm',
+  'tree-sitter-swift.wasm',
 ];
 
 /** Environment variable holding extra roots, separated by the platform delimiter. */

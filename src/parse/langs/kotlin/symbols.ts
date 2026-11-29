@@ -1,5 +1,5 @@
 /**
- * Kotlin outline extractor.
+ * Kotlin symbols.
  *
  * The prebuilt Kotlin grammar predates the others and emits MISSING recovery
  * nodes for some legal constructs. Extraction therefore stays conservative:
@@ -9,24 +9,18 @@
 
 import type { Node as SyntaxNode } from 'web-tree-sitter';
 
-import { LIMITS } from '../../config.js';
-import type { Reference, ReferenceKind, SymbolKind, SymbolNode } from '../../model/outline.js';
-import { summarizeDoc } from '../../util/text.js';
-import { Ast } from '../ast.js';
-import { ReferenceSet, lastSegment } from '../reference-set.js';
-import type { ExtractContext, ExtractionResult } from '../extract.js';
+import { LIMITS } from '../../../config.js';
+import type { SymbolKind, SymbolNode } from '../../../model/outline.js';
+import { summarizeDoc } from '../../../util/text.js';
+import { Ast } from '../../ast.js';
 
 interface WalkContext {
   ast: Ast;
   container: 'module' | 'class' | 'object';
 }
 
-export function extractKotlin(context: ExtractContext): ExtractionResult {
-  const ast = new Ast(context.source);
-  return {
-    symbols: collect({ ast, container: 'module' }, context.tree.rootNode),
-    references: collectReferences(ast, context),
-  };
+export function collectKotlinSymbols(ast: Ast, root: SyntaxNode): SymbolNode[] {
+  return collect({ ast, container: 'module' }, root);
 }
 
 function collect(walk: WalkContext, parent: SyntaxNode): SymbolNode[] {
@@ -183,7 +177,7 @@ function buildProperty(walk: WalkContext, node: SyntaxNode, docOverride: string 
   const binding = ast.text(ast.child(node, 'binding_pattern_kind')).trim() || 'val';
   const variable = ast.child(node, 'variable_declaration');
   const name = ast.nameOf(variable === undefined ? undefined : ast.child(variable, 'simple_identifier'), 'property');
-  const typeNode = typeOf(ast, variable) ?? typeOf(ast, node);
+  const typeNode = kotlinTypeOf(ast, variable) ?? kotlinTypeOf(ast, node);
   const typeText = ast.text(typeNode).replace(/\s+/gu, ' ').trim();
   const initializer = initializerText(ast, node);
 
@@ -219,7 +213,7 @@ function buildEnumEntry(walk: WalkContext, node: SyntaxNode, docOverride: string
   return withDoc(ast, node, symbol, docOverride);
 }
 
-function typeOf(ast: Ast, node: SyntaxNode | undefined): SyntaxNode | undefined {
+export function kotlinTypeOf(ast: Ast, node: SyntaxNode | undefined): SyntaxNode | undefined {
   if (node === undefined) {
     return undefined;
   }
@@ -253,104 +247,4 @@ function withDoc(
 ): SymbolNode {
   const doc = docOverride ?? ast.docBefore(node, new Set(['multiline_comment', 'line_comment']), LIMITS.maxDocChars);
   return doc === undefined ? symbol : { ...symbol, doc };
-}
-
-/**
- * Collect the types a Kotlin file depends on.
- *
- * Constructor-invoked supertypes live in `constructor_invocation` (a class) and
- * bare types in `user_type` (an interface), which is the distinction an agent
- * cares about when reading a class header.
- */
-function collectReferences(ast: Ast, context: ExtractContext): Reference[] {
-  const set = new ReferenceSet();
-  const language = context.language;
-
-  const addTypes = (
-    node: SyntaxNode | undefined,
-    kind: 'extends' | 'implements' | 'field' | 'param' | 'return' | 'type',
-    line: number,
-  ): void => {
-    set.addTypeNode(ast, node, kind, line, language);
-  };
-
-  const addParameters = (node: SyntaxNode): void => {
-    const params = ast.child(node, 'function_value_parameters');
-    if (params === undefined) {
-      return;
-    }
-    for (const param of ast.kids(params)) {
-      if (param.type === 'parameter') {
-        addTypes(typeOf(ast, param), 'param', ast.lineOf(param));
-      }
-    }
-  };
-
-  const insideClass = (node: SyntaxNode): boolean => {
-    let parent = node.parent;
-    while (parent !== null) {
-      if (parent.type === 'class_body') {
-        return true;
-      }
-      parent = parent.parent;
-    }
-    return false;
-  };
-
-  const visit = (node: SyntaxNode): void => {
-    switch (node.type) {
-      case 'import_header': {
-        const identifier = ast.child(node, 'identifier');
-        const qualified = (identifier?.text ?? ast.text(node)).replace(/\s+/gu, ' ').trim();
-        const aliasNode = ast.child(node, 'import_alias');
-        const alias = aliasNode === undefined ? undefined : aliasNode.text.replace(/^as\s+/u, '').trim();
-        set.add({
-          kind: 'import',
-          name: lastSegment(qualified),
-          source: qualified,
-          ...(alias === undefined || alias.length === 0 ? {} : { alias }),
-          line: ast.lineOf(node),
-        });
-        return;
-      }
-      case 'class_declaration':
-      case 'object_declaration': {
-        for (const spec of ast.kids(node)) {
-          if (spec.type !== 'delegation_specifier') {
-            continue;
-          }
-          const kind: ReferenceKind =
-            ast.child(spec, 'constructor_invocation') === undefined ? 'implements' : 'extends';
-          addTypes(spec, kind, ast.lineOf(spec));
-        }
-        break;
-      }
-      case 'class_parameter': {
-        addTypes(typeOf(ast, node), 'param', ast.lineOf(node));
-        break;
-      }
-      case 'function_declaration': {
-        addParameters(node);
-        const returnType = typeOf(ast, node);
-        if (returnType !== undefined) {
-          addTypes(returnType, 'return', ast.lineOf(returnType));
-        }
-        break;
-      }
-      case 'property_declaration': {
-        const variable = ast.child(node, 'variable_declaration');
-        const type = typeOf(ast, variable) ?? typeOf(ast, node);
-        addTypes(type, insideClass(node) ? 'field' : 'type', ast.lineOf(node));
-        break;
-      }
-      default:
-        break;
-    }
-    for (const child of ast.kids(node)) {
-      visit(child);
-    }
-  };
-  visit(context.tree.rootNode);
-
-  return set.finish(LIMITS.maxReferences);
 }

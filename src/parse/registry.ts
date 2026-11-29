@@ -3,10 +3,16 @@
  */
 
 import type { LanguageId } from '../model/outline.js';
-import { extractJava } from './langs/java.js';
-import { extractKotlin } from './langs/kotlin.js';
-import { extractPython } from './langs/python.js';
-import { extractTypescript } from './langs/typescript.js';
+import { extractC } from './langs/c/index.js';
+import { extractCpp } from './langs/cpp/index.js';
+import { extractDart } from './langs/dart/index.js';
+import { extractGo } from './langs/go/index.js';
+import { extractJava } from './langs/java/index.js';
+import { extractKotlin } from './langs/kotlin/index.js';
+import { extractPython } from './langs/python/index.js';
+import { extractRust } from './langs/rust/index.js';
+import { extractSwift } from './langs/swift/index.js';
+import { extractTypescript } from './langs/typescript/index.js';
 import type { Extractor } from './extract.js';
 
 export interface LanguageDefinition {
@@ -36,14 +42,14 @@ export const LANGUAGE_BY_ID: Record<LanguageId, LanguageDefinition> = {
     id: 'javascript',
     label: 'JavaScript',
     grammar: 'tree-sitter-javascript.wasm',
-    extensions: ['.js', '.mjs', '.cjs'],
+    extensions: ['.js', '.mjs', '.cjs', '.jsx'],
     extract: extractTypescript,
   },
   python: {
     id: 'python',
     label: 'Python',
     grammar: 'tree-sitter-python.wasm',
-    extensions: ['.py', '.pyi'],
+    extensions: ['.py', '.pyw', '.py3', '.pyi'],
     extract: extractPython,
   },
   java: {
@@ -60,10 +66,49 @@ export const LANGUAGE_BY_ID: Record<LanguageId, LanguageDefinition> = {
     extensions: ['.kt', '.kts'],
     extract: extractKotlin,
   },
+  go: {
+    id: 'go',
+    label: 'Go',
+    grammar: 'tree-sitter-go.wasm',
+    extensions: ['.go'],
+    extract: extractGo,
+  },
+  rust: {
+    id: 'rust',
+    label: 'Rust',
+    grammar: 'tree-sitter-rust.wasm',
+    extensions: ['.rs'],
+    extract: extractRust,
+  },
+  c: {
+    id: 'c',
+    label: 'C',
+    grammar: 'tree-sitter-c.wasm',
+    extensions: ['.c', '.h'],
+    extract: extractC,
+  },
+  cpp: {
+    id: 'cpp',
+    label: 'C++',
+    grammar: 'tree-sitter-cpp.wasm',
+    extensions: ['.cpp', '.cxx', '.cc', '.c++', '.hpp', '.hxx', '.hh', '.h++'],
+    extract: extractCpp,
+  },
+  dart: {
+    id: 'dart',
+    label: 'Dart',
+    grammar: 'tree-sitter-dart.wasm',
+    extensions: ['.dart'],
+    extract: extractDart,
+  },
+  swift: {
+    id: 'swift',
+    label: 'Swift',
+    grammar: 'tree-sitter-swift.wasm',
+    extensions: ['.swift'],
+    extract: extractSwift,
+  },
 };
-
-/** JSX files are parsed with the TSX grammar, which is a superset of JSX. */
-const EXTRA_EXTENSIONS: ReadonlyArray<readonly [string, LanguageId]> = [['.jsx', 'tsx']];
 
 export const LANGUAGES: readonly LanguageDefinition[] = Object.values(LANGUAGE_BY_ID);
 
@@ -75,9 +120,6 @@ function buildExtensionIndex(): Map<string, LanguageId> {
     for (const extension of definition.extensions) {
       index.set(extension, definition.id);
     }
-  }
-  for (const [extension, id] of EXTRA_EXTENSIONS) {
-    index.set(extension, id);
   }
   return index;
 }

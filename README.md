@@ -9,8 +9,9 @@ comment — and, for a file, the classes it references, rendered as a tree with
 the file each one resolves to.
 
 It is read-only, uses tree-sitter instead of a compiler or language server, and
-supports TypeScript, TSX, JavaScript, Python, Java and Kotlin. A grep mode covers
-the other half of code reading: text lines, with grep flags.
+supports TypeScript, TSX, JavaScript/JSX, Python, Java, Kotlin, Go, Rust, C,
+C++, Dart and Swift. A grep mode covers the other half of code reading: text
+lines, with grep flags.
 
 ```
 src/main/java/com/acme/order/
@@ -140,6 +141,11 @@ Extraction is tree-sitter based; resolution is a name index, not a compiler.
 | Java | `com.acme.repo.OrderRepo` | Package + class probed from the module's `src/main/java` layout, then the workspace index |
 | Kotlin | `com.acme.repo.OrderRepo` | Same probing; supertypes come from the `:` list |
 | Python | `from app.models import Order` | Module path against the root and `src/` |
+| Go | `example.com/acme/repo` | `go.mod` module path, then a path suffix under the root; stdlib is external |
+| Rust | `crate::repo::Order` | `src/repo.rs` or `src/repo/mod.rs`; `std::` is external |
+| C / C++ | `#include "order.h"` | File directory, `include/`, `src/`, then the root; `<...>` is external |
+| Dart | `package:acme/models.dart` | `lib/models.dart` (then `lib/src/`); `dart:` is external |
+| Swift | `import AcmeCore` | `Sources/AcmeCore/` or `AcmeCore.swift`; system modules are external |
 
 Non-import references (`extends`, `implements`, `field`, `param`, `ret`, `new`,
 `type`) are matched against the file's import table first, then against sibling
@@ -148,9 +154,23 @@ that cannot be resolved are printed without a target instead of being guessed.
 
 ## Supported languages
 
-`typescript` (`.ts`, `.mts`, `.cts`), `tsx` (`.tsx`, `.jsx`), `javascript`
-(`.js`, `.mjs`, `.cjs`), `python` (`.py`, `.pyi`), `java` (`.java`), `kotlin`
-(`.kt`, `.kts`) — via the WASM grammars shipped inside the package.
+| Language id | Extensions |
+|-------------|------------|
+| `typescript` | `.ts`, `.mts`, `.cts`, `.d.ts` |
+| `tsx` | `.tsx` |
+| `javascript` | `.js`, `.mjs`, `.cjs`, `.jsx` |
+| `python` | `.py`, `.pyw`, `.py3`, `.pyi` |
+| `java` | `.java` |
+| `kotlin` | `.kt`, `.kts` |
+| `go` | `.go` |
+| `rust` | `.rs` |
+| `c` | `.c`, `.h` |
+| `cpp` | `.cpp`, `.cxx`, `.cc`, `.c++`, `.hpp`, `.hxx`, `.hh`, `.h++` |
+| `dart` | `.dart` |
+| `swift` | `.swift` |
+
+All grammars are WASM files shipped inside the package; no compiler or language
+server is installed.
 
 ## Limits
 

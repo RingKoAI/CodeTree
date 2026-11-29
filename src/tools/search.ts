@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 import { DEFAULT_EXCLUDES, LIMITS } from '../config.js';
 import { ToolError } from '../errors.js';
-import { ALL_SYMBOL_KINDS, type LanguageId, type SymbolKind, type SymbolNode } from '../model/outline.js';
+import { ALL_SYMBOL_KINDS, LANGUAGE_IDS, type LanguageId, type SymbolKind, type SymbolNode } from '../model/outline.js';
 import { languageForFile } from '../parse/registry.js';
 import { scanDirectory, type DirNode, type FileNode, type ScanOptions } from '../scan/walker.js';
 import { readSourceFile } from '../util/fs.js';
@@ -20,7 +20,7 @@ import { escapeForDisplay, truncate } from '../util/text.js';
 import type { ToolContext } from './context.js';
 import { textResult } from './result.js';
 
-const LANGUAGE_VALUES = ['typescript', 'tsx', 'javascript', 'python', 'java', 'kotlin'] as const;
+const LANGUAGE_VALUES = LANGUAGE_IDS;
 const symbolKindSchema = z.enum(ALL_SYMBOL_KINDS as unknown as [SymbolKind, ...SymbolKind[]]);
 
 export const searchInputSchema = {

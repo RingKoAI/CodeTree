@@ -5,7 +5,7 @@ import { LIMITS } from '../src/config.js';
 import { OutlineCache } from '../src/parse/cache.js';
 import { GrammarLoader } from '../src/parse/loader.js';
 import { OutlineService } from '../src/parse/parse-file.js';
-import { ProjectIndex, resolveFileReferences } from '../src/refs/project-index.js';
+import { ProjectIndex, resolveFileReferences } from '../src/refs/project-index/index.js';
 import type { ToolContext } from '../src/tools/context.js';
 import { createRootSet } from '../src/util/paths.js';
 

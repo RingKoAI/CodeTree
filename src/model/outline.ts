@@ -2,7 +2,22 @@
  * Outline data model shared by parsers, renderers and tools.
  */
 
-export type LanguageId = 'typescript' | 'tsx' | 'javascript' | 'python' | 'java' | 'kotlin';
+export const LANGUAGE_IDS = [
+  'typescript',
+  'tsx',
+  'javascript',
+  'python',
+  'java',
+  'kotlin',
+  'go',
+  'rust',
+  'c',
+  'cpp',
+  'dart',
+  'swift',
+] as const;
+
+export type LanguageId = (typeof LANGUAGE_IDS)[number];
 
 /** Symbol categories emitted by the language extractors. */
 export type SymbolKind =
@@ -92,6 +107,8 @@ export interface SymbolNode {
   /** TypeScript/JavaScript `export`, Java/Kotlin public API. */
   exported?: boolean;
   visibility?: Visibility;
+  /** True when the symbol is only a container for methods (e.g. a Rust impl without its type). */
+  synthetic?: boolean;
   children?: SymbolNode[];
 }
 

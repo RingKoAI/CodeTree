@@ -7,13 +7,18 @@
  * without a compiler or a language server.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-
-import { DEFAULT_EXCLUDES, LIMITS } from '../config.js';
-import type { LanguageId, Reference } from '../model/outline.js';
-import { scanDirectory, type DirNode } from '../scan/walker.js';
-import { displayPath, isWithin } from '../util/paths.js';
+import { DEFAULT_EXCLUDES, LIMITS } from '../../config.js';
+import type { LanguageId, Reference } from '../../model/outline.js';
+import { scanDirectory, type DirNode } from '../../scan/walker.js';
+import { displayPath } from '../../util/paths.js';
+import {
+  EXTERNAL_PREFIXES,
+  resolveConventionalImport,
+  resolveLanguageImport,
+  resolvePythonModule,
+  resolveRelativeModule,
+  resolveSiblingType,
+} from './resolvers.js';
 
 export interface ProjectFile {
   abs: string;
@@ -24,28 +29,6 @@ export interface ProjectFile {
   /** Java/Kotlin package, derived from the source layout. */
   packageName?: string;
 }
-
-const RESOLVE_EXTENSIONS: Record<LanguageId, readonly string[]> = {
-  typescript: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
-  tsx: ['.tsx', '.ts', '.jsx', '.js'],
-  javascript: ['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx'],
-  python: ['.py', '.pyi'],
-  java: ['.java'],
-  kotlin: ['.kt', '.kts'],
-};
-
-/** Prefixes that are never part of the workspace, whatever the index says. */
-const EXTERNAL_PREFIXES = [
-  'java.',
-  'javax.',
-  'jdk.',
-  'sun.',
-  'kotlin.',
-  'kotlinx.',
-  'android.',
-  'androidx.',
-  'com.google.android.',
-];
 
 const INDEX_CACHE = new Map<string, ProjectIndex>();
 
@@ -123,11 +106,21 @@ export class ProjectIndex {
 
   /** Resolve one reference against the index; unresolved references stay as-is. */
   resolve(reference: Reference, fromFile: string, language: LanguageId, root: string): Reference {
+    if (reference.external === true) {
+      return reference;
+    }
     const source = reference.source;
 
     if (reference.kind === 'import' || reference.kind === 'require') {
       if (source === undefined) {
         return reference;
+      }
+      const languageTarget = resolveLanguageImport(source, fromFile, language, root);
+      if (languageTarget === 'external') {
+        return { ...reference, external: true };
+      }
+      if (languageTarget !== undefined) {
+        return withPath(reference, languageTarget, root);
       }
       if (source.startsWith('.')) {
         const target = resolveRelativeModule(fromFile, source, language, root);
@@ -240,168 +233,6 @@ export function describeFile(abs: string, rel: string, language: LanguageId): Pr
 
 function withPath(reference: Reference, targetAbs: string, root: string): Reference {
   return { ...reference, path: displayPath(targetAbs, root) };
-}
-
-/** Root of the module that owns `filePath`, derived from its Maven/Gradle layout. */
-function moduleRootOf(filePath: string): string | undefined {
-  const posix = filePath.split(path.sep).join('/');
-  const marker = '/src/';
-  const index = posix.indexOf(marker);
-  if (index <= 0) {
-    return undefined;
-  }
-  return filePath.slice(0, index);
-}
-
-function existingFileWithinRoot(candidate: string, root: string): string | undefined {
-  try {
-    const stat = fs.statSync(candidate);
-    if (!stat.isFile()) {
-      return undefined;
-    }
-    const real = fs.realpathSync(candidate);
-    return isWithin(root, real) ? real : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Resolve `com.acme.repo.OrderRepo` from the standard source layout.
- *
- * Probing the module's `src/main/java` (and sibling layouts) is both faster and
- * more reliable than a whole-workspace index, which may hit its scan budget in a
- * monorepo.
- */
-function resolveConventionalImport(
-  source: string,
-  fromFile: string,
-  root: string,
-  language: LanguageId,
-): string | undefined {
-  if (language !== 'java' && language !== 'kotlin') {
-    return undefined;
-  }
-  const segments = source.split('.').filter((segment) => segment.length > 0);
-  const className = segments.pop();
-  if (className === undefined || className === '*') {
-    return undefined;
-  }
-  const relative = [...segments, className].join('/');
-  const extensions = language === 'kotlin' ? ['.kt', '.kts'] : ['.java'];
-  const bases: string[] = [];
-  const moduleRoot = moduleRootOf(fromFile);
-  if (moduleRoot !== undefined) {
-    bases.push(
-      path.join(moduleRoot, 'src', 'main', 'java'),
-      path.join(moduleRoot, 'src', 'main', 'kotlin'),
-      path.join(moduleRoot, 'src', 'test', 'java'),
-      path.join(moduleRoot, 'src', 'test', 'kotlin'),
-      path.join(moduleRoot, 'src'),
-      moduleRoot,
-    );
-  }
-  bases.push(
-    root,
-    path.join(root, 'src', 'main', 'java'),
-    path.join(root, 'src', 'main', 'kotlin'),
-    path.join(root, 'src'),
-  );
-  for (const base of bases) {
-    for (const extension of extensions) {
-      const found = existingFileWithinRoot(path.join(base, `${relative}${extension}`), root);
-      if (found !== undefined) {
-        return found;
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Same-package references live next to the file; probe them directly. */
-function resolveSiblingType(
-  fromFile: string,
-  name: string,
-  root: string,
-  language: LanguageId,
-): string | undefined {
-  const directory = path.dirname(fromFile);
-  const extensions = RESOLVE_EXTENSIONS[language].filter((extension) => extension !== '.pyi');
-  for (const extension of extensions) {
-    const found = existingFileWithinRoot(path.join(directory, `${name}${extension}`), root);
-    if (found !== undefined) {
-      return found;
-    }
-  }
-  return undefined;
-}
-
-function resolveRelativeModule(
-  fromFile: string,
-  specifier: string,
-  language: LanguageId,
-  root: string,
-): string | undefined {
-  const base = path.resolve(path.dirname(fromFile), specifier);
-  const extensions = RESOLVE_EXTENSIONS[language];
-  const candidates: string[] = [base];
-  const hasExtension = /\.[a-z]+$/iu.test(base);
-  if (!hasExtension) {
-    for (const extension of extensions) {
-      candidates.push(`${base}${extension}`);
-    }
-    for (const extension of extensions) {
-      candidates.push(path.join(base, `index${extension}`));
-    }
-  } else {
-    // TypeScript emits `./x.js` while the source is `./x.ts`; try the source
-    // extensions for the same stem before giving up.
-    const stem = base.replace(/\.(?:js|jsx|mjs|cjs|ts|tsx|mts|cts)$/iu, '');
-    for (const extension of extensions) {
-      candidates.push(`${stem}${extension}`);
-    }
-  }
-  for (const candidate of candidates) {
-    try {
-      const stat = fs.statSync(candidate);
-      if (!stat.isFile()) {
-        continue;
-      }
-      const real = fs.realpathSync(candidate);
-      // A relative specifier may climb out of the workspace; never report a
-      // target outside the root even when the file exists.
-      if (!isWithin(root, real)) {
-        continue;
-      }
-      return real;
-    } catch {
-      // Try the next candidate.
-    }
-  }
-  return undefined;
-}
-
-function resolvePythonModule(root: string, module: string): string | undefined {
-  const relative = module.replace(/\./gu, '/');
-  for (const base of [root, path.join(root, 'src')]) {
-    const candidate = path.resolve(base, `${relative}.py`);
-    if (!isWithin(root, candidate)) {
-      continue;
-    }
-    try {
-      const stat = fs.statSync(candidate);
-      if (!stat.isFile()) {
-        continue;
-      }
-      const real = fs.realpathSync(candidate);
-      if (isWithin(root, real)) {
-        return real;
-      }
-    } catch {
-      // Try the next base directory.
-    }
-  }
-  return undefined;
 }
 
 /**

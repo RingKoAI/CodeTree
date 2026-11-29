@@ -7,19 +7,23 @@ requested path
   -> paths.resolveRequestedPath      canonicalise, enforce roots, reject NUL/absolute escapes
   -> scan.walker.scanDirectory       bounded read-only walk, no symlinks
   -> parse.parse-file.OutlineService stat + cache + tree-sitter parse + extract
-       -> parse.langs.{typescript,python,java,kotlin}
+       -> parse.langs.<language>.{symbols,references}
             -> symbols (SymbolNode tree)
             -> references (Reference drafts, names as written)
   -> refs.project-index              workspace index, resolves paths
   -> render.{tree,json,references}   budgeted text or machine-readable output
-  -> tools.{outline,file,search}     MCP result (text block) or structured error
+  -> tools.{outline,file,search,grep} MCP result (text block) or structured error
 ```
 
 ## Modules
 
 | Path | Responsibility |
 |------|----------------|
-| `src/main.ts` | Argument parsing, MCP server registration, stdio transport, CLI print mode. |
+| `src/main.ts` | Entry point: parse arguments, build the context, dispatch to CLI or server. |
+| `src/server.ts` | MCP server registration (outline, read_file, search, grep) and stdio transport. |
+| `src/cli/options.ts` | Argument schema, help text, environment defaults, grep flags. |
+| `src/cli/context.ts` | Tool context construction and default root selection. |
+| `src/cli/commands.ts` | One-shot `--print` and `grep` commands. |
 | `src/config.ts` | Every limit, default, environment variable name and required grammar list. |
 | `src/model/outline.ts` | `SymbolNode`, `Reference`, `FileOutline`, and the kind enums shared by all layers. |
 | `src/parse/loader.ts` | Lazy `web-tree-sitter` initialisation and WASM grammar lookup (override → env → `dist/grammars` → dependency). |
@@ -28,8 +32,9 @@ requested path
 | `src/parse/ast.ts` | Null-safe facade over tree-sitter nodes: children, fields, signatures, docs, modifiers, error counting. |
 | `src/parse/extract.ts` | Extraction contract (`ExtractContext`, `ExtractionResult`, `Extractor`) and error counting. |
 | `src/parse/reference-set.ts` | Builtin-type filters, type-identifier walking, reference collection and deduplication. |
-| `src/parse/langs/*` | Per-language symbol and reference extractors built on the two modules above. |
-| `src/refs/project-index.ts` | Class/package index, relative module resolution, containment checks. |
+| `src/parse/langs/*` | Per-language directories: `symbols.ts`, `references.ts`, and an `index.ts` entry point. |
+| `src/refs/project-index/index.ts` | Class/package index, reference resolution, declared-name handling. |
+| `src/refs/project-index/resolvers.ts` | Path, Go module, Rust crate, Dart package, Swift package and include resolution. |
 | `src/render/tree.ts` | Unicode tree, per-file detail, footer statistics, character budget. |
 | `src/render/references.ts` | Reference block, kind abbreviations, resolution markers. |
 | `src/render/json.ts` | Stable machine-readable shape. |
@@ -37,7 +42,10 @@ requested path
 | `src/tools/outline.ts` | Outline handler, kind/language filters, reference resolution for single files. |
 | `src/tools/file.ts` | Outline header plus numbered source lines within a range and budget. |
 | `src/tools/search.ts` | Symbol and text search with literal or regex matching. |
-| `src/tools/grep.ts` | Line-oriented grep: literal/regex, case, whole words, context, counts, files-with-matches. |
+| `src/tools/grep/index.ts` | Line-oriented grep: literal/regex, case, whole words, context, counts, files-with-matches. |
+| `src/tools/grep/schema.ts` | Grep argument schema shared by the MCP tool and CLI. |
+| `src/tools/grep/walker.ts` | Bounded text-file walker (READMEs, configs and source files). |
+| `src/tools/grep/matcher.ts` | Pattern compilation and invalid-regex errors. |
 | `src/util/paths.ts` | Realpath canonicalisation, root containment, root-relative fallback. |
 | `src/util/fs.ts` | Size and binary checks for source reads. |
 | `src/util/text.ts` | Whitespace, truncation, doc summarisation, line counting. |

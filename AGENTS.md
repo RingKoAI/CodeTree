@@ -29,8 +29,11 @@ npx -y @ringko-ai/codetree --version         # 0.2.0 or newer
 Smoke test before touching any config:
 
 ```bash
-npx -y @ringko-ai/codetree --roots "<ROOT>" --print . --depth 1
+npx -y @ringko-ai/codetree --roots "<ROOT>" --print src --depth 1
 ```
+
+Run it from the user's project, not from inside the codetree package directory
+(npx resolves the local package there and may fail to find the bin).
 
 ## 3. Add the MCP server to the user's client
 

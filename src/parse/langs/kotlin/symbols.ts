@@ -101,7 +101,7 @@ function buildClass(walk: WalkContext, node: SyntaxNode, docOverride: string | u
     ...ast.rangeOf(node),
     children,
     ...(visibility === undefined ? {} : { visibility }),
-    ...(ast.isPublic(modifiers) ? { exported: true } : {}),
+    ...(exportedInKotlin(ast, modifiers) ? { exported: true } : {}),
   };
   return withDoc(ast, node, symbol, docOverride);
 }
@@ -152,7 +152,7 @@ function buildFunction(walk: WalkContext, node: SyntaxNode, docOverride: string 
     signature: ast.signature(node, { body }),
     ...ast.rangeOf(node),
     ...(visibility === undefined ? {} : { visibility }),
-    ...(ast.isPublic(modifiers) ? { exported: true } : {}),
+    ...(exportedInKotlin(ast, modifiers) ? { exported: true } : {}),
   };
   return withDoc(ast, node, symbol, docOverride);
 }
@@ -196,7 +196,7 @@ function buildProperty(walk: WalkContext, node: SyntaxNode, docOverride: string 
     signature,
     ...ast.rangeOf(node),
     ...(visibility === undefined ? {} : { visibility }),
-    ...(ast.isPublic(modifiers) ? { exported: true } : {}),
+    ...(exportedInKotlin(ast, modifiers) ? { exported: true } : {}),
   };
   return withDoc(ast, node, symbol, docOverride);
 }
@@ -247,4 +247,10 @@ function withDoc(
 ): SymbolNode {
   const doc = docOverride ?? ast.docBefore(node, new Set(['multiline_comment', 'line_comment']), LIMITS.maxDocChars);
   return doc === undefined ? symbol : { ...symbol, doc };
+}
+
+/** Kotlin declarations are public unless an explicit non-public modifier says otherwise. */
+function exportedInKotlin(ast: Ast, modifiers: string): boolean {
+  const visibility = ast.visibilityFrom(modifiers);
+  return visibility === undefined || visibility === 'public';
 }

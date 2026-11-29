@@ -12,7 +12,7 @@ requested path
             -> references (Reference drafts, names as written)
   -> refs.project-index              workspace index, resolves paths
   -> render.{tree,json,references}   budgeted text or machine-readable output
-  -> tools.{outline,file,search,grep} MCP result (text block) or structured error
+  -> tools.{outline,file,search,grep,exports,imports}  MCP result (text block) or structured error
 ```
 
 ## Modules
@@ -46,6 +46,10 @@ requested path
 | `src/tools/grep/schema.ts` | Grep argument schema shared by the MCP tool and CLI. |
 | `src/tools/grep/walker.ts` | Bounded text-file walker (READMEs, configs and source files). |
 | `src/tools/grep/matcher.ts` | Pattern compilation and invalid-regex errors. |
+| `src/tools/modules/index.ts` | `exports` and `imports` entry points. |
+| `src/tools/modules/target.ts` | Shared bounded file/outline loading for module queries. |
+| `src/tools/modules/exports.ts` | Top-level exported declarations only. |
+| `src/tools/modules/imports.ts` | Imports with resolved targets, `reexp` detection and filters. |
 | `src/util/paths.ts` | Realpath canonicalisation, root containment, root-relative fallback. |
 | `src/util/fs.ts` | Size and binary checks for source reads. |
 | `src/util/text.ts` | Whitespace, truncation, doc summarisation, line counting. |

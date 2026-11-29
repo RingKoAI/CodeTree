@@ -10,6 +10,7 @@ import { debug, warn } from './log.js';
 import type { ToolContext } from './tools/context.js';
 import { readFileInputSchema, runReadFile } from './tools/file.js';
 import { grepInputSchema, runGrep } from './tools/grep/index.js';
+import { exportsInputSchema, importsInputSchema, runExports, runImports } from './tools/modules/index.js';
 import { outlineInputSchema, runOutline } from './tools/outline.js';
 import { errorResult } from './tools/result.js';
 import { runSearch, searchInputSchema } from './tools/search.js';
@@ -19,7 +20,7 @@ export async function serve(context: ToolContext): Promise<void> {
     { name: SERVER_NAME, version: SERVER_VERSION },
     {
       instructions:
-        'codetree renders source code as an implementation tree. Call "outline" first: each row is one class, function, method or field with its line range, visibility and a one-sentence purpose from the doc comment, and a single-file outline also lists the resolved references (imports, supertypes, field/parameter types). Then call "read_file" with start_line/end_line to read one implementation, "search" to find a declaration across the workspace, or "grep" to search text lines with grep-style flags.',
+        'codetree renders source code as an implementation tree. Call "outline" first: each row is one class, function, method or field with its line range, visibility and a one-sentence purpose from the doc comment, and a single-file outline also lists the resolved references (imports, supertypes, field/parameter types). Use "exports" to list only the declarations a file or directory exposes, "imports" to list imports with their resolved targets, "read_file" with start_line/end_line to read one implementation, "search" to find a declaration, or "grep" to search text lines with grep-style flags.',
     },
   );
 
@@ -89,6 +90,42 @@ export async function serve(context: ToolContext): Promise<void> {
     async (args) => {
       try {
         return await runGrep(context, args);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'exports',
+    {
+      title: 'Exported declarations',
+      description:
+        'List the declarations a file or directory exports, one row per top-level symbol with line, kind, name, signature and purpose. Supports directory depth, include/exclude globs, language and kind filters. Use "imports" for `export … from` re-exports.',
+      inputSchema: exportsInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (args) => {
+      try {
+        return await runExports(context, args);
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'imports',
+    {
+      title: 'Imports and targets',
+      description:
+        'List what a file or directory imports, with the specifier as written and the workspace file it resolves to; external modules are marked. `export … from` statements are labelled `reexp`. Filters: resolved, external, include_reexports.',
+      inputSchema: importsInputSchema,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async (args) => {
+      try {
+        return await runImports(context, args);
       } catch (error) {
         return errorResult(error);
       }

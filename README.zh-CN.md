@@ -95,6 +95,34 @@ codetree grep --include '*.java' "place" src
 `-m <n>` 限制匹配行数，`--exclude <glob>` 跳过文件，`--hidden` 包含隐藏项。
 非法正则会返回可操作的错误；结果同样受字符预算约束。
 
+## 导出与导入
+
+两个模块级视图补上 outline 不直接回答的问题：
+
+```text
+exports  (1 file · 5 symbols)
+src/domain.ts
+  :6  enum      State  State  "Order states."
+  :12  type      OrderId  OrderId = string  "Identifier alias."
+  :23  class     Repo  class Repo
+```
+
+```text
+imports  (1 file · 3 imports)
+src/domain.ts
+  :1  imp   fs from "node:fs"  (external)
+  :2  imp   Order as OrderModel from "./order.js"  -> src/order.ts
+  :3  reexp CartValidator from "./order.js"  -> src/order.ts
+```
+
+- `exports` 只列带导出标记的顶层声明；`export { X } from` 没有本地声明，
+  会由 `imports` 以 `reexp` 报告。支持 `path`、`depth`、`include`、`exclude`、
+  `languages`、`kinds`、`max_chars`。
+- `imports` 复用抽取器的 references 和 `ProjectIndex`，输出原始 specifier 和
+  解析到的目标文件。过滤参数：`resolved`（true/false）、`external`（true/false）、
+  `include_reexports`（默认 true）。
+- 两者都只读，与其它工具共用字符预算和 20 秒时间预算。
+
 ## MCP 服务
 
 codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可以拉起它：
@@ -117,6 +145,8 @@ codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可
 | `read_file` | 带行号的源码，前缀是该文件的符号大纲；用 `start_line`/`end_line` 只读一个实现。 |
 | `search` | 按名称/签名/文档查声明（默认），或按文本查源码行。 |
 | `grep` | grep 风格文本搜索：字面量/正则、大小写、整词、上下文行、计数、只列文件名。 |
+| `exports` | 只列文件或目录导出的顶层声明：行号、kind、名称、签名、用途。 |
+| `imports` | 列导入的原始 specifier 与解析到的目标文件；`export … from` 标为 `reexp`。 |
 
 `outline` 常用参数：`path`、`depth`、`docs`、`kinds`、`languages`、`max_entries`、
 `max_chars`、`references`（单文件引用树）。

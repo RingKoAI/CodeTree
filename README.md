@@ -104,6 +104,37 @@ Output is `path:line: text`; context lines use `path-line- text`, like grep.
 `--hidden` includes dotfiles. Invalid regexes return an actionable error, and
 every result is bounded by the same character budget as the tree.
 
+## Exports and imports
+
+Two module-level views answer the questions an outline does not:
+
+```text
+exports  (1 file · 5 symbols)
+src/domain.ts
+  :6  enum      State  State  "Order states."
+  :12  type      OrderId  OrderId = string  "Identifier alias."
+  :23  class     Repo  class Repo
+```
+
+```text
+imports  (1 file · 3 imports)
+src/domain.ts
+  :1  imp   fs from "node:fs"  (external)
+  :2  imp   Order as OrderModel from "./order.js"  -> src/order.ts
+  :3  reexp CartValidator from "./order.js"  -> src/order.ts
+```
+
+- `exports` lists only top-level declarations carrying the language's exported
+  flag; `export { X } from` has no local declaration and is reported by
+  `imports` as `reexp`. Supports `path`, `depth`, `include`, `exclude`,
+  `languages`, `kinds`, `max_chars`.
+- `imports` reuses the extractor references and `ProjectIndex`, so it reports
+  the specifier exactly as written plus the workspace target. Filters:
+  `resolved` (true/false), `external` (true/false), `include_reexports`
+  (default true).
+- Both are read-only and share the same character budget and 20-second deadline
+  as the other tools.
+
 ## MCP server
 
 codetree is a stdio MCP server. Any MCP client that supports stdio can launch it:
@@ -126,6 +157,8 @@ codetree is a stdio MCP server. Any MCP client that supports stdio can launch it
 | `read_file` | Numbered source lines prefixed by the file outline. Use `start_line`/`end_line` from the outline to read one implementation. |
 | `search` | Find declarations by name, signature or documentation (default), or search source text lines. |
 | `grep` | grep-style text search: literal or regex, case sensitivity, whole words, context lines, counts, files-with-matches. |
+| `exports` | List only the declarations a file or directory exposes, with line, kind, name, signature and purpose. |
+| `imports` | List imports with the specifier as written and the resolved workspace target; `export … from` rows are `reexp`. |
 
 Common `outline` parameters: `path`, `depth`, `docs`, `kinds`, `languages`,
 `max_entries`, `max_chars`, `references` (single-file reference tree).

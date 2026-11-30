@@ -17,7 +17,7 @@ export function collectDartReferences(ast: Ast, context: ExtractContext): Refere
   for (const node of ast.kids(context.tree.rootNode)) {
     visit(ast, node, set, language);
   }
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 function visit(ast: Ast, node: SyntaxNode, set: ReferenceSet, language: ExtractContext['language']): void {

@@ -123,7 +123,7 @@ export function collectKotlinReferences(ast: Ast, context: ExtractContext): Refe
   };
   visit(context.tree.rootNode);
 
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 function lastSimpleIdentifier(node: SyntaxNode): string {

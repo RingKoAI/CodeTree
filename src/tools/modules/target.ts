@@ -16,6 +16,7 @@ import { languageForFile } from '../../parse/registry.js';
 import { collectOutlines } from '../../render/collect.js';
 import { scanDirectory, type FileNode } from '../../scan/walker.js';
 import { displayPath, resolveRequestedPath } from '../../util/paths.js';
+import { readSourceFile } from '../../util/fs.js';
 import type { ToolContext } from '../context.js';
 
 export interface ModuleFile {
@@ -44,6 +45,8 @@ export interface ModuleLoadOptions {
   symbols: boolean;
   /** Keep every reference occurrence instead of one row per name (for `usages`). */
   detailed?: boolean;
+  /** Skip files whose source does not contain this literal text (for `usages`). */
+  contains?: string;
 }
 
 export async function loadModules(context: ToolContext, options: ModuleLoadOptions): Promise<ModuleLoad> {
@@ -51,6 +54,7 @@ export async function loadModules(context: ToolContext, options: ModuleLoadOptio
   const deadline = started + LIMITS.timeBudgetMs;
   const resolved = resolveRequestedPath(options.path ?? '.', context.roots, 'any');
   const selected = options.languages === undefined ? undefined : new Set<LanguageId>(options.languages);
+  const contains = options.contains;
 
   if (resolved.kind === 'file') {
     const language = languageForFile(resolved.real);
@@ -102,6 +106,9 @@ export async function loadModules(context: ToolContext, options: ModuleLoadOptio
       docs: true,
       symbols: options.symbols,
       deadline,
+      ...(contains === undefined
+        ? {}
+        : { includeFile: (file: FileNode) => fileContains(file.abs, contains) }),
     },
     (file) => context.service.outline(file.abs, file.language, options.detailed ?? false),
   );
@@ -131,4 +138,15 @@ export async function loadModules(context: ToolContext, options: ModuleLoadOptio
     truncated: collected.stats.truncated.length > 0,
     elapsedMs: Date.now() - started,
   };
+}
+
+/** Cheap literal prefilter: a missing name cannot produce a reference. */
+function fileContains(abs: string, text: string): boolean {
+  try {
+    return readSourceFile(abs, LIMITS.maxFileBytes).text.includes(text);
+  } catch {
+    // Unreadable or oversized files stay in the scan so the real error is
+    // reported instead of silently turning a usage into a false negative.
+    return true;
+  }
 }

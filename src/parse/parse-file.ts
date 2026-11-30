@@ -79,6 +79,7 @@ export class OutlineService {
         language,
         symbols: extraction.symbols,
         references: extraction.references,
+        ...(extraction.references.referencesTruncated === true ? { referencesTruncated: true } : {}),
         bytes: source.bytes,
         lines: source.lines,
         syntaxErrors,

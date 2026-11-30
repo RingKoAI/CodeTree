@@ -43,7 +43,7 @@ export function collectGoReferences(ast: Ast, context: ExtractContext): Referenc
         break;
     }
   }
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 function collectImports(ast: Ast, node: SyntaxNode, set: ReferenceSet): void {

@@ -15,7 +15,7 @@ export function collectCppReferences(ast: Ast, context: ExtractContext): Referen
   const set = new ReferenceSet(context.detailed);
   const language = context.language;
   visit(ast, context.tree.rootNode, set, language);
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 function visit(ast: Ast, node: SyntaxNode, set: ReferenceSet, language: ExtractContext['language']): void {

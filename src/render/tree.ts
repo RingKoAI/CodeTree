@@ -22,6 +22,8 @@ export interface TreeRenderOptions {
   elapsedMs: number;
   /** Resolved references of a single-file outline, rendered after the symbols. */
   references?: readonly Reference[];
+  /** True when the per-file reference cap dropped rows. */
+  referencesTruncated?: boolean;
 }
 
 export interface TreeRenderResult {
@@ -104,7 +106,9 @@ export function renderTree(
 
   if (options.references !== undefined && options.references.length > 0) {
     writer.push('');
-    for (const line of renderReferenceLines(options.references)) {
+    for (const line of renderReferenceLines(options.references, {
+      truncated: options.referencesTruncated === true,
+    })) {
       if (!writer.push(line)) {
         truncated.add('max_chars');
         break;

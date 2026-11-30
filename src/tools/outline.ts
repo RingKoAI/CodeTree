@@ -173,8 +173,10 @@ export async function runOutline(context: ToolContext, args: OutlineArgs) {
   const displayRoot = resolved.kind === 'file' ? displayPath(path.dirname(resolved.real), resolved.root) : resolved.display;
 
   let references: Reference[] | undefined;
+  let referencesTruncated = false;
   if (resolved.kind === 'file' && args.references !== false) {
     const collectedFile = collected.root.files[0];
+    referencesTruncated = collectedFile?.outline.referencesTruncated === true;
     const baseReferences = collectedFile?.outline.references.filter((reference) => reference.kind !== 'call') ?? [];
     if (collectedFile !== undefined && baseReferences.length > 0) {
       const index = ProjectIndex.build(resolved.root);
@@ -209,6 +211,7 @@ export async function runOutline(context: ToolContext, args: OutlineArgs) {
     walkStats,
     elapsedMs,
     ...(references === undefined ? {} : { references }),
+    ...(referencesTruncated ? { referencesTruncated: true } : {}),
   });
   return textResult(rendered.text);
 }

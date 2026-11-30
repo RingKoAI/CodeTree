@@ -32,6 +32,7 @@ export async function runUsages(context: ToolContext, args: UsagesArgs) {
     ...(args.languages === undefined ? {} : { languages: args.languages }),
     symbols: false,
     detailed: true,
+    contains: args.name,
   });
   const index = ProjectIndex.build(loaded.root);
   const target = args.target === undefined ? undefined : resolveTarget(args.target, context, loaded.root);
@@ -40,8 +41,12 @@ export async function runUsages(context: ToolContext, args: UsagesArgs) {
 
   const groups: Array<{ rel: string; rows: UsageRow[] }> = [];
   let total = 0;
+  let referenceLimitedFiles = 0;
 
   for (const file of loaded.files) {
+    if (file.outline.referencesTruncated === true) {
+      referenceLimitedFiles += 1;
+    }
     const references = resolveFileReferences(
       file.outline.references,
       file.abs,
@@ -119,6 +124,11 @@ export async function runUsages(context: ToolContext, args: UsagesArgs) {
   }
   if (truncated || loaded.truncated) {
     lines.push('... (output truncated; narrow the path or raise max_chars)');
+  }
+  if (referenceLimitedFiles > 0) {
+    lines.push(
+      `... (reference limit reached in ${referenceLimitedFiles} file${referenceLimitedFiles === 1 ? '' : 's'}; results may be incomplete; narrow the path or use grep)`,
+    );
   }
   lines.push(
     '',

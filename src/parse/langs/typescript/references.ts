@@ -243,7 +243,7 @@ export function collectTypescriptReferences(ast: Ast, context: ExtractContext): 
   };
   visit(context.tree.rootNode);
 
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 /** Module name without a path extension; dynamic imports have no local binding. */

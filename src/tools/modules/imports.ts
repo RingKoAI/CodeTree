@@ -31,8 +31,12 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
   const index = ProjectIndex.build(loaded.root);
   const groups: Array<{ rel: string; rows: ImportRow[] }> = [];
   let total = 0;
+  let referenceLimitedFiles = 0;
 
   for (const file of loaded.files) {
+    if (file.outline.referencesTruncated === true) {
+      referenceLimitedFiles += 1;
+    }
     const references = resolveFileReferences(
       file.outline.references,
       file.abs,
@@ -115,6 +119,11 @@ export async function runImports(context: ToolContext, args: ImportsArgs) {
   }
   if (truncated || loaded.truncated) {
     lines.push('... (output truncated; narrow the path or raise max_chars)');
+  }
+  if (referenceLimitedFiles > 0) {
+    lines.push(
+      `... (reference limit reached in ${referenceLimitedFiles} file${referenceLimitedFiles === 1 ? '' : 's'}; results may be incomplete; narrow the path or use grep)`,
+    );
   }
   lines.push(
     '',

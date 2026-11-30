@@ -25,6 +25,8 @@ const KIND_LABEL: Record<ReferenceKind, string> = {
 export interface ReferenceRenderOptions {
   /** Maximum characters for one source specifier. */
   maxSourceChars?: number;
+  /** True when the per-file reference cap dropped rows. */
+  truncated?: boolean;
 }
 
 export function renderReferenceLines(
@@ -62,5 +64,8 @@ export function renderReferenceLines(
     }
     lines.push(parts.join(''));
   });
+  if (options.truncated === true) {
+    lines.push('... (reference limit reached; results may be incomplete; narrow the path or use grep)');
+  }
   return lines;
 }

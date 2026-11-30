@@ -245,6 +245,9 @@ server is installed.
   added or removed during a server session.
 - Symlinks and junctions are never followed, and every path must stay inside a
   configured root.
+- References are capped per file (400 for normal outlines, 4000 for detailed
+  `usages`/`exports` queries). When rows are dropped, the result ends with
+  `... (reference limit reached; results may be incomplete; narrow the path or use grep)`.
 
 ## Development
 

@@ -25,6 +25,7 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
     ...(args.exclude === undefined ? {} : { exclude: args.exclude }),
     ...(args.languages === undefined ? {} : { languages: args.languages }),
     symbols: true,
+    detailed: true,
   });
 
   const kinds = args.kinds === undefined ? undefined : new Set<SymbolKind>(args.kinds);
@@ -32,7 +33,11 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
   const groups: Array<{ rel: string; symbols: SymbolNode[]; reexports: ReexportRow[] }> = [];
   let total = 0;
   let totalReexports = 0;
+  let referenceLimitedFiles = 0;
   for (const file of loaded.files) {
+    if (file.outline.referencesTruncated === true) {
+      referenceLimitedFiles += 1;
+    }
     const symbols = file.outline.symbols.filter(
       (symbol) => symbol.exported === true && (kinds === undefined || kinds.has(symbol.kind)),
     );
@@ -94,6 +99,11 @@ export async function runExports(context: ToolContext, args: ExportsArgs) {
   }
   if (truncated || loaded.truncated) {
     lines.push('... (output truncated; narrow the path or raise max_chars)');
+  }
+  if (referenceLimitedFiles > 0) {
+    lines.push(
+      `... (reference limit reached in ${referenceLimitedFiles} file${referenceLimitedFiles === 1 ? '' : 's'}; results may be incomplete; narrow the path or use grep)`,
+    );
   }
   lines.push(
     '',

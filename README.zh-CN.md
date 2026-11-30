@@ -225,6 +225,9 @@ codetree 是一个 stdio MCP server，任何支持 stdio 的 MCP 客户端都可
 - 只有紧贴声明上方的文档注释会成为“用途”；没有注释时只显示签名。
 - 工作区类索引懒加载，服务器运行期间新增/删除文件不会自动失效。
 - 扫描从不跟随符号链接与 junction，路径必须落在配置的 root 内。
+- 每个文件的引用数有上限（普通 outline 400 条，详细 `usages`/`exports` 查询
+  4000 条）；发生截断时结果末尾会出现英文提示
+  `... (reference limit reached; results may be incomplete; narrow the path or use grep)`。
 
 ## 开发
 

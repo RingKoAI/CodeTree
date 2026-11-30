@@ -135,5 +135,5 @@ export function collectJavaReferences(ast: Ast, context: ExtractContext): Refere
   };
   visit(context.tree.rootNode);
 
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }

@@ -53,7 +53,7 @@ export function collectCReferences(ast: Ast, context: ExtractContext): Reference
         break;
     }
   }
-  return set.finish(LIMITS.maxReferences);
+  return set.finish(context.detailed === true ? LIMITS.maxDetailedReferences : LIMITS.maxReferences);
 }
 
 function collectReferencesInto(

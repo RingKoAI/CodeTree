@@ -1,6 +1,6 @@
 {
   "name": "@ringko-ai/codetree",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Semantic code-outline MCP server: what each implementation does, rendered as a tree.",
   "license": "Apache-2.0",
   "repository": {

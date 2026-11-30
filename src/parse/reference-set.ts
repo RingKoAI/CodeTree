@@ -8,7 +8,7 @@
 
 import type { Node as SyntaxNode } from 'web-tree-sitter';
 
-import type { LanguageId, Reference, ReferenceKind } from '../model/outline.js';
+import type { LanguageId, Reference, ReferenceKind, ReferenceList } from '../model/outline.js';
 import type { Ast } from './ast.js';
 
 export interface ReferenceDraft {
@@ -444,7 +444,7 @@ export class ReferenceSet {
     }
   }
 
-  finish(limit: number): Reference[] {
+  finish(limit: number): ReferenceList {
     if (this.detailed) {
       const seen = new Set<string>();
       const references: Reference[] = [];
@@ -462,7 +462,7 @@ export class ReferenceSet {
           KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind] ||
           left.name.localeCompare(right.name),
       );
-      return references.slice(0, limit);
+      return limited(references, limit);
     }
     const byName = new Map<string, Reference>();
     for (const draft of this.drafts) {
@@ -499,10 +499,21 @@ export class ReferenceSet {
       (left, right) =>
         KIND_PRIORITY[left.kind] - KIND_PRIORITY[right.kind] || left.name.localeCompare(right.name),
     );
-    return references.slice(0, limit);
+    return limited(references, limit);
   }
 
   get size(): number {
     return this.drafts.length;
   }
+}
+
+/** Slice a reference list and record whether the cap actually dropped rows. */
+function limited(references: Reference[], limit: number): ReferenceList {
+  const result = references.slice(0, limit) as ReferenceList;
+  if (references.length > limit) {
+    result.referencesTruncated = true;
+    result.referenceLimit = limit;
+    result.totalReferences = references.length;
+  }
+  return result;
 }

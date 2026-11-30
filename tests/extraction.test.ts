@@ -1,6 +1,19 @@
 import { expect, test } from 'bun:test';
 
+import { ReferenceSet } from '../src/parse/reference-set.js';
 import { outlineFile, rows, resolvedReferences } from './helpers.js';
+
+test('detailed references report when the per-file cap drops rows', () => {
+  const set = new ReferenceSet(true);
+  for (let index = 0; index < 5; index += 1) {
+    set.add({ kind: 'call', name: `call${index}`, line: index + 1 });
+  }
+  const references = set.finish(2);
+  expect(references).toHaveLength(2);
+  expect(references.referencesTruncated).toBe(true);
+  expect(references.referenceLimit).toBe(2);
+  expect(references.totalReferences).toBe(5);
+});
 
 test('Java enum reports constants, fields and methods separately', async () => {
   const outline = await outlineFile('java-basic/src/main/java/com/acme/order/OrderStatus.java');

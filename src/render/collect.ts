@@ -17,6 +17,8 @@ export interface CollectOptions {
   kinds?: ReadonlySet<SymbolKind> | undefined;
   /** Emit symbol rows at all. */
   symbols: boolean;
+  /** Optional cheap file filter applied before parsing. */
+  includeFile?: ((file: FileNode) => boolean) | undefined;
   /** Epoch milliseconds after which collection stops. */
   deadline: number;
 }
@@ -123,6 +125,9 @@ async function collectDir(node: DirNode, state: CollectState, depth: number): Pr
     if (state.stopReason !== undefined) {
       collected.truncated = true;
       break;
+    }
+    if (state.options.includeFile !== undefined && !state.options.includeFile(file)) {
+      continue;
     }
     if (Date.now() > state.options.deadline) {
       state.stopReason = 'deadline';

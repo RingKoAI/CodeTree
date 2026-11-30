@@ -47,6 +47,8 @@ export const LIMITS = {
   timeBudgetMs: 20_000,
   maxSymbolsPerFile: 2_000,
   maxReferences: 400,
+  /** Detailed usage queries keep more occurrences before the hard cap. */
+  maxDetailedReferences: 4_000,
   maxSignatures: 220,
   maxDocChars: 160,
   maxFileDocChars: 400,

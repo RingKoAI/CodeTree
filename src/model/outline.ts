@@ -96,6 +96,13 @@ export interface Reference {
   dynamic?: boolean;
 }
 
+/** Reference array with optional truncation metadata for detailed queries. */
+export type ReferenceList = Reference[] & {
+  referencesTruncated?: boolean;
+  referenceLimit?: number;
+  totalReferences?: number;
+};
+
 export interface SymbolNode {
   kind: SymbolKind;
   name: string;
@@ -121,9 +128,11 @@ export interface FileOutline {
   language: LanguageId;
   symbols: SymbolNode[];
   /** Cross-file and cross-type references found in this file. */
-  references: Reference[];
+  references: ReferenceList;
   bytes: number;
   lines: number;
+  /** True when the per-file reference cap was reached and rows were dropped. */
+  referencesTruncated?: boolean;
   /** Non-fatal parse problem, surfaced to the caller instead of hidden. */
   error?: string;
   /** Count of tree-sitter `ERROR` nodes found while parsing. */

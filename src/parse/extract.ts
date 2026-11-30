@@ -7,7 +7,7 @@
 
 import type { Node as SyntaxNode, Tree } from 'web-tree-sitter';
 
-import type { LanguageId, Reference, SymbolNode } from '../model/outline.js';
+import type { LanguageId, ReferenceList, SymbolNode } from '../model/outline.js';
 
 export interface ExtractContext {
   source: string;
@@ -19,7 +19,7 @@ export interface ExtractContext {
 
 export interface ExtractionResult {
   symbols: SymbolNode[];
-  references: Reference[];
+  references: ReferenceList;
 }
 
 /** Language-specific symbol and reference extraction entry point. */
